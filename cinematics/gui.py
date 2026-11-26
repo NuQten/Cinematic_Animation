@@ -640,7 +640,7 @@ class MechanismGUI:
         self._clear_all()
 
         # Points (Bielle-Manivelle)
-        for name, x, y in [("O", 0.0, 0.0), ("A", 0.0, 2.0), ("B", 4.0, 0.0), ("R", 6.0, 0.0)]:
+        for name, x, y in [("O", 0.0, 0.0), ("A", 0.0, 2.0), ("B", 4.0, 0.0), ("R", 8.0, 0.0)]:
             self.points[name] = Point2D(x, y, name=name)
             self.initial_coords[name] = (x, y)
             self.list_points.insert(tk.END, f"{name} ({x}, {y})")
