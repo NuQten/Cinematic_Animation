@@ -512,30 +512,35 @@ class LiaisonEncastrement2D(Liaison):
         ax.add_patch(carre)
 
 
-class LiaisonBati2D(LiaisonEncastrement2D):
+class LiaisonBati2D(Liaison):
     @overload
     def __init__(
         self,
-        structure: Structure2D | Segment2D,
-        point: Point2D,
+        bati: Structure2D | Segment2D,
+        point: Point2D | None = None,
         axe: Literal["x", "y"] = "x",
     ) -> None: ...
 
     @overload
     def __init__(
-        self, structure: Structure2D | Segment2D, point: Point2D, angle: float = 0.0
+        self, 
+        bati: Structure2D | Segment2D, 
+        point: Point2D | None = None, 
+        angle: float = 0.0
     ) -> None: ...
 
     def __init__(
         self,
-        structure: Structure2D | Segment2D,
-        point: Point2D,
+        bati: Structure2D | Segment2D,
+        point: Point2D | None = None,
         orientation: Literal["x", "y"] | float = "x",
     ):
 
-        self.structure = to_structure2d(structure)
+        bati = to_structure2d(bati)
 
-        if point not in self.structure:
+        if point is None : 
+            point = self.bati.points[0]
+        elif point not in self.structure:
             raise JonctionError(
                 f"Le point d'ancrage {point} doit appartenir à la structure à encastrer"
             )
@@ -553,17 +558,28 @@ class LiaisonBati2D(LiaisonEncastrement2D):
         else:
             raise ValueError("L'axe doit être 'x', 'y' ou un angle en radians")
 
+        # Affichage bati
         sol_point1 = Point2D(point.array - RAYON_LAISON * u, name="Bati_1")
         sol_point2 = Point2D(point.array + RAYON_LAISON * u, name="Bati_2")
         sol_segment1 = Segment2D(sol_point1, point)
         sol_segment2 = Segment2D(sol_point2, point)
         structure_sol = Structure2D(sol_segment1, sol_segment2)
 
-        super().__init__(structure, structure_sol, point, point)
-
-        self.bati = self.structure2
+        # Propriétées
+        self.bati = bati
+        self.jonction_bati = structure_sol
         self.point_ext1 = sol_point1
+        self.point_jonction = point
         self.point_ext2 = sol_point2
+
+        self._init_points = [point.array for point in self.bati.points]
+
+    def equations(self) -> list[float]:
+        residus: list[float] = []
+        for i, point in enumerate(self.bati.points) : 
+            residus.append(point.distance(Point2D(self._init_points[i])))
+
+        return residus
 
     def draw(
         self, 
@@ -573,7 +589,7 @@ class LiaisonBati2D(LiaisonEncastrement2D):
         inverser: bool = False
     ) -> plt.Axes:
 
-        color = self.structure.color
+        color = self.bati.color
         p1 = self.point_ext1
         p2 = self.point_ext2
         centre = self.centre
@@ -583,7 +599,7 @@ class LiaisonBati2D(LiaisonEncastrement2D):
 
         # 1. Déterminer la direction de la structure (l'intérieur) au niveau du point d'ancrage
         dir_interieur = np.zeros(2)
-        for seg in self.structure.segments:
+        for seg in self.bati.segments:
             if centre == seg.point1 :
                 dir_interieur += seg.vector_director
             elif centre == seg.point2 : 
