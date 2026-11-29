@@ -152,7 +152,61 @@ class Droite2D:
 
 
 class Segment2D(Droite2D):
-    def __init__(self, point1: Point2D, point2: Point2D, color: Colors = Colors.BLACK):
+
+    @overload
+    def __init__(
+        self, 
+        point1: Point2D, 
+        point2: Point2D, 
+        name: str|None = None, 
+        color: Colors = Colors.BLACK
+    ) -> None : ...
+
+    @overload
+    def __init__(
+        self, 
+        point: Point2D, 
+        vecteur_directeur: np.ndarray | list[int,int], 
+        longeur: float, 
+        name: str|None, 
+        color: Colors = Colors.BLACK
+    ) -> None : ...
+
+    @overload
+    def __init__(
+        self, 
+        point: Point2D, 
+        angle: float, 
+        longeur: float, 
+        name: str|None = None, 
+        color: Colors = Colors.BLACK
+    ) -> None : ...
+
+    def __init__(
+            self,
+            point1: Point2D, 
+            *args, 
+            name: str|None = None, 
+            color: Colors = Colors.BLACK
+    ) -> None:
+
+        # 1 Argument : (point1, point2)
+        if len(args) == 1 and isinstance(args[0], Point2D) : 
+            point2 = args[0]
+        # 2 Arguments : (point, angle, longeur)
+        elif len(args) == 2 and isinstance(args[0], float):
+            angle = args[0]
+            longeur = args[0]
+            u = np.array([cos(angle), sin(angle)])
+            point2 = Point2D(point1.array + u*longeur)
+        # 2 Arguments : (point, vecteur_directeur, longeur)
+        elif len(args) == 2 and isinstance(args[0], (np.ndarray, list[int, int])):
+            u = args[0]
+            longeur = args[0]
+            point2 = Point2D(point1.array + u*longeur)
+        else : 
+            raise TypeError('Les paramètres renseigner ne sont pas correcte')
+
 
         if point1 == point2:
             raise ValueError("Les deux points doivent être différent")
@@ -161,7 +215,7 @@ class Segment2D(Droite2D):
 
         n1 = point1.name or "?"
         n2 = point2.name or "?"
-        self.name = f"[{n1} {n2}]"
+        self.name = name or f"[{n1} {n2}]"
         self.color = color
 
     @property

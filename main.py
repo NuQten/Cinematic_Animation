@@ -134,7 +134,7 @@ def exemple_stephenIII(bloc:bool = True, interval:bool = False) -> None:
 
 if __name__ == '__main__' : 
 
-    exemple_bielle_manivelle()
-    #exemple_stephenIII(True, False)
+    #exemple_bielle_manivelle()
+    exemple_stephenIII(True, False)
 
 
