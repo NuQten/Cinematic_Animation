@@ -15,6 +15,7 @@ from .geometry import (
     Point2D,
     Segment2D,
     Structure2D,
+    Bati2D,
     to_structure2d,
     det_2_vector2d,
 )
@@ -63,7 +64,7 @@ class Liaison(ABC):
 class LiaisonPivot2D(Liaison):
     def __init__(
         self,
-        structure1: Structure2D | Segment2D,
+        structure1: Bati2D | Structure2D | Segment2D,
         structure2: Structure2D | Segment2D,
         point1: Point2D,
         point2: Point2D | None = None,
@@ -301,7 +302,7 @@ class LiaisonGlissiere2D(Liaison):
 class LiaisonPivotGlissant2D(LiaisonGlissiere2D):
     def __init__(
         self,
-        structure_rail: Structure2D | Segment2D,
+        structure_rail: Bati2D | Structure2D | Segment2D,
         structure_mobile: Structure2D | Segment2D,
         segment_directeur: Segment2D,
         point_coulissant: Point2D,
@@ -430,8 +431,8 @@ class LiaisonPivotGlissant2D(LiaisonGlissiere2D):
 class LiaisonEncastrement2D(Liaison):
     def __init__(
         self,
-        structure1: Structure2D | Segment2D,
-        structure2: Structure2D | Segment2D,
+        structure1: Bati2D | Structure2D | Segment2D,
+        structure2: Bati2D | Structure2D | Segment2D,
         point1: Point2D,
         point2: Point2D | None = None,
     ) -> None:
@@ -511,126 +512,6 @@ class LiaisonEncastrement2D(Liaison):
 
         ax.add_patch(carre)
 
-
-class LiaisonBati2D(Liaison):
-    @overload
-    def __init__(
-        self,
-        bati: Structure2D | Segment2D,
-        point: Point2D | None = None,
-        axe: Literal["x", "y"] = "x",
-    ) -> None: ...
-
-    @overload
-    def __init__(
-        self, 
-        bati: Structure2D | Segment2D, 
-        point: Point2D | None = None, 
-        angle: float = 0.0
-    ) -> None: ...
-
-    def __init__(
-        self,
-        bati: Structure2D | Segment2D,
-        point: Point2D | None = None,
-        orientation: Literal["x", "y"] | float = "x",
-    ):
-
-        bati = to_structure2d(bati)
-
-        if point is None : 
-            point = self.bati.points[0]
-        elif point not in self.structure:
-            raise JonctionError(
-                f"Le point d'ancrage {point} doit appartenir à la structure à encastrer"
-            )
-
-        # LiaisonBati2D(segment, point, axe)
-        axe = orientation
-        if axe in {"x", "X"}:
-            u = np.array([1.0, 0.0])
-        elif axe in {"y", "Y"}:
-            u = np.array([0.0, 1.0])
-        # LiaisonBati2D(segment, point, angle)
-        elif isinstance(orientation, (float, int)):
-            angle = orientation
-            u = np.array([cos(angle), sin(angle)])
-        else:
-            raise ValueError("L'axe doit être 'x', 'y' ou un angle en radians")
-
-        # Affichage bati
-        sol_point1 = Point2D(point.array - RAYON_LAISON * u, name="Bati_1")
-        sol_point2 = Point2D(point.array + RAYON_LAISON * u, name="Bati_2")
-        sol_segment1 = Segment2D(sol_point1, point)
-        sol_segment2 = Segment2D(sol_point2, point)
-        structure_sol = Structure2D(sol_segment1, sol_segment2)
-
-        # Propriétées
-        self.bati = bati
-        self.jonction_bati = structure_sol
-        self.point_ext1 = sol_point1
-        self.point_jonction = point
-        self.point_ext2 = sol_point2
-
-        self._init_points = [point.array for point in self.bati.points]
-
-    def equations(self) -> list[float]:
-        residus: list[float] = []
-        for i, point in enumerate(self.bati.points) : 
-            residus.append(point.distance(Point2D(self._init_points[i])))
-
-        return residus
-
-    def draw(
-        self, 
-        ax: plt.Axes, 
-        longeur: float = RAYON_LAISON, 
-        angle: float = pi / 4,
-        inverser: bool = False
-    ) -> plt.Axes:
-
-        color = self.bati.color
-        p1 = self.point_ext1
-        p2 = self.point_ext2
-        centre = self.centre
-
-        u = self.bati.segments[0].vector_director
-        n = self.bati.segments[0].vector_normal
-
-        # 1. Déterminer la direction de la structure (l'intérieur) au niveau du point d'ancrage
-        dir_interieur = np.zeros(2)
-        for seg in self.bati.segments:
-            if centre == seg.point1 :
-                dir_interieur += seg.vector_director
-            elif centre == seg.point2 : 
-                dir_interieur -= seg.vector_director
-
-        # 2. Choisir le sens extérieur (opposé à dir_interieur)
-        sens = -1.0 if np.dot(n, dir_interieur) > 0 else 1.0
-        if inverser:
-            sens *= -1.0
-    
-        v = -cos(angle)*u + sens*sin(angle)*n
-
-
-        # 3. Segment de base
-        ax.plot(
-            [p1.x, p2.x],
-            [p1.y, p2.y],
-            color=color,
-            linewidth=2,
-            zorder=Zorder.SEGMENT_LIAISON,
-        )
-
-        # 2. 3 Tirets
-        for pt in self.bati.points:
-            ax.plot(
-                [pt.x, pt.x + longeur * v[0]],
-                [pt.y, pt.y + longeur * v[1]],
-                color=color,
-                linewidth=2,
-                zorder=Zorder.LIAISON,
-            )
 
 
 # TODO : Créer liaison ponctuelle si utile (à voir)

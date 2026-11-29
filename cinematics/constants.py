@@ -5,9 +5,9 @@ from enum import IntEnum, StrEnum
 
 ### CONSTANTE ###
 DISTANCE_UNIT: str = "m"
-TOLERANCE: float = 1e-7
+TOLERANCE: float = 1e-10
 DECIMAL: int = int(abs(log10(TOLERANCE)))
-RAYON_LAISON: float = 0.2
+RAYON_LAISON: float = 5
 
 ### Statut system ###
 class Statut(StrEnum):
