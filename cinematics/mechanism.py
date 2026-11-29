@@ -101,11 +101,20 @@ class Mechanism:
         if sol.success and max_residus < tolerance:
             self.X = sol.x
             self._update_positions(self.X)
-            print('solvable')
             self.is_solved = True
             return True
+
+        # Si on était bloqué près d'une singularité (self.X != self.X0),
+        # on retente depuis la configuration initiale saine self.X0
+        if self.X is not None:
+            sol_init = optimize.least_squares(self.systeme_constraintes, self.X0, method="lm")
+            max_residus_init = float(np.max(np.abs(sol_init.fun))) if len(sol_init.fun) > 0 else 0.0
+            if sol_init.success and max_residus_init < tolerance:
+                self.X = sol_init.x
+                self._update_positions(self.X)
+                self.is_solved = True
+                return True
         
-        print('not solvable')
         self._update_positions(X)
         self.is_solved = False
         return False
@@ -192,8 +201,6 @@ class Mechanism:
         ax.set_aspect("equal", adjustable="box")
         ax.grid(which='both', alpha=0.3)
 
-        for motor in self.motors:
-            motor.update(dt)
 
         # 1. Avance les moteurs (gère automatiquement l'inversion sur val_min / val_max)
         for motor in self.motors:

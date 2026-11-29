@@ -401,6 +401,7 @@ class Bati2D:
         bati: Structure2D | Segment2D,
         point: Point2D | None = None,
         axe: Literal["x", "y"] = "x",
+        inverser: bool = False
     ) -> None: ...
 
     @overload
@@ -408,7 +409,8 @@ class Bati2D:
         self, 
         bati: Structure2D | Segment2D, 
         point: Point2D | None = None, 
-        angle: float = 0.0
+        angle: float = 0.0,
+        inverser: bool = False
     ) -> None: ...
 
     def __init__(
@@ -416,6 +418,7 @@ class Bati2D:
         bati: Structure2D | Segment2D,
         point: Point2D | None = None,
         orientation: Literal["x", "y"] | float = "x",
+        inverser: bool = False
     ):
 
         bati = to_structure2d(bati)
@@ -427,26 +430,41 @@ class Bati2D:
                 f"Le point d'ancrage {point} doit appartenir à la structure à encastrer"
             )
 
-        # LiaisonBati2D(segment, point, axe)
-        axe = orientation
-        if axe in {"x", "X"}:
+        # u : vecteur directeur de la barre d'appui du bâti
+        # n : vecteur normal pointant de la barre d'appui vers le point d'ancrage
+        if isinstance(orientation, str) and orientation.lower() == "x":
             u = np.array([1.0, 0.0])
-        elif axe in {"y", "Y"}:
+            n = np.array([0.0, 1.0])
+        elif isinstance(orientation, str) and orientation.lower() == "y":
             u = np.array([0.0, 1.0])
-        # LiaisonBati2D(segment, point, angle)
-        elif isinstance(orientation, (float, int)):
-            angle = orientation
-            u = np.array([cos(angle), sin(angle)])
+            n = np.array([1.0, 0.0])
+        elif isinstance(orientation, (float, int, np.number)) and not isinstance(orientation, bool):
+            angle = float(orientation)
+            n = np.array([-cos(angle), -sin(angle)])
+            u = np.array([sin(angle), -cos(angle)])
         else:
             raise ValueError("L'axe doit être 'x', 'y' ou un angle en radians")
 
-        # TODO : Décale le symbole bati (pas directement colle à la structure)
+        if inverser:
+            u = -u
+            n = -n
+
         # Affichage bati
-        sol_point1 = Point2D(point.array - RAYON_LAISON * u, name="Bati_1")
-        sol_point2 = Point2D(point.array + RAYON_LAISON * u, name="Bati_2")
-        sol_segment1 = Segment2D(sol_point1, point)
-        sol_segment2 = Segment2D(sol_point2, point)
-        structure_sol = Structure2D(sol_segment1, sol_segment2)
+        sol_point0 = Point2D(point.array - RAYON_LAISON * n, name="Bati_0")
+        sol_point1 = Point2D(sol_point0.array - RAYON_LAISON * u, name="Bati_1")
+        sol_point2 = Point2D(sol_point0.array + RAYON_LAISON * u, name="Bati_2")
+        sol_point3 = Point2D(sol_point0.array - RAYON_LAISON * n - RAYON_LAISON * u, name="Bati_3")
+        sol_point4 = Point2D(sol_point1.array - RAYON_LAISON * n - RAYON_LAISON * u, name="Bati_4")
+        sol_point5 = Point2D(sol_point2.array - RAYON_LAISON * n - RAYON_LAISON * u, name="Bati_5")
+
+        structure_sol = Structure2D(
+            Segment2D(point, sol_point0),
+            Segment2D(sol_point0, sol_point1),
+            Segment2D(sol_point0, sol_point2),
+            Segment2D(sol_point0, sol_point3),
+            Segment2D(sol_point1, sol_point4),
+            Segment2D(sol_point2, sol_point5),
+        )
 
         # Propriétées
         self.bati = bati
@@ -468,54 +486,12 @@ class Bati2D:
         self, 
         ax: plt.Axes, 
         longeur: float = RAYON_LAISON, 
-        angle: float = pi / 4,
         inverser: bool = False
     ) -> plt.Axes:
 
         self.bati.draw(ax, self.bati.color)
 
-        color = self.bati.color
-        p1 = self.point_ext1
-        p2 = self.point_ext2
-        centre = self.point_jonction
-
-        u = self.jonction_bati.segments[0].vector_director
-        n = self.jonction_bati.segments[0].vector_normal
-
-        # 1. Déterminer la direction de la structure (l'intérieur) au niveau du point d'ancrage
-        dir_interieur = np.zeros(2)
-        for seg in self.bati.segments:
-            if centre == seg.point1 :
-                dir_interieur += seg.vector_director
-            elif centre == seg.point2 : 
-                dir_interieur -= seg.vector_director
-
-        # 2. Choisir le sens extérieur (opposé à dir_interieur)
-        sens = -1.0 if np.dot(n, dir_interieur) > 0 else 1.0
-        if inverser:
-            sens *= -1.0
-    
-        v = -cos(angle)*u + sens*sin(angle)*n
-
-
-        # 3. Segment de base
-        ax.plot(
-            [p1.x, p2.x],
-            [p1.y, p2.y],
-            color=color,
-            linewidth=2,
-            zorder=Zorder.SEGMENT_LIAISON,
-        )
-
-        # 4. 3 Tirets
-        for pt in self.jonction_bati.points:
-            ax.plot(
-                [pt.x, pt.x + longeur * v[0]],
-                [pt.y, pt.y + longeur * v[1]],
-                color=color,
-                linewidth=2,
-                zorder=Zorder.LIAISON,
-            )
+        self.jonction_bati.draw(ax, self.bati.color)
 
         return ax
 

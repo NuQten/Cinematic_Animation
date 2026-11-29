@@ -26,7 +26,7 @@ def exemple_bielle_manivelle() -> None:
 
 
     # 4. Définition du bati
-    bati = Bati2D(bati_rail, R, orientation='y')
+    bati = Bati2D(bati_rail, R, orientation='x')
 
     # 3. Définition des liaisons
     liaisons = [
@@ -134,7 +134,7 @@ def exemple_stephenIII(bloc:bool = True, interval:bool = False) -> None:
 
 if __name__ == '__main__' : 
 
-    #exemple_bielle_manivelle()
-    exemple_stephenIII(True, False)
+    exemple_bielle_manivelle()
+    #exemple_stephenIII(True, False)
 
 
