@@ -3,7 +3,7 @@ from .errors import JonctionError
 from .geometry import Droite2D, Point2D, Segment2D, Structure2D, to_structure2d, det_2_vector2d
 from .joints import (
     Liaison,
-    LiaisonBati2D,
+    Bati2D,
     LiaisonEncastrement2D,
     LiaisonGlissiere2D,
     LiaisonPivot2D,

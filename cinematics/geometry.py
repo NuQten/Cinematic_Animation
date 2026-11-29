@@ -2,13 +2,14 @@ from __future__ import annotations
 
 import math
 from math import atan2, cos, log10, pi, sin
-from typing import overload
+from typing import overload, Literal
 
 import numpy as np
 import matplotlib.pyplot as plt
 from matplotlib.collections import LineCollection
 
-from .constants import DECIMAL, TOLERANCE, Colors, Zorder
+from .constants import DECIMAL, TOLERANCE, RAYON_LAISON, Colors, Zorder
+from .errors import JonctionError
 
 
 class Point2D:
@@ -72,12 +73,10 @@ class Point2D:
         if not isinstance(other, Point2D):
             return False
 
-        x = math.isclose(self.x, other.x, abs_tol=TOLERANCE)
-        y = math.isclose(self.y, other.y, abs_tol=TOLERANCE)
-        return x and y
+        return (round(self.x / TOLERANCE), round(self.y / TOLERANCE)) == (round(other.x / TOLERANCE), round(other.y / TOLERANCE),)
 
     def __hash__(self) -> int:
-        return hash((round(self.x, DECIMAL), round(self.y, DECIMAL)))
+        return hash((round(self.x / TOLERANCE), round(self.y / TOLERANCE)))
 
     def distance(self, other: Point2D) -> float:
         return ((self.x - other.x) ** 2 + (self.y - other.y) ** 2) ** 0.5
@@ -153,7 +152,61 @@ class Droite2D:
 
 
 class Segment2D(Droite2D):
-    def __init__(self, point1: Point2D, point2: Point2D, color: Colors = Colors.BLACK):
+
+    @overload
+    def __init__(
+        self, 
+        point1: Point2D, 
+        point2: Point2D, 
+        name: str|None = None, 
+        color: Colors = Colors.BLACK
+    ) -> None : ...
+
+    @overload
+    def __init__(
+        self, 
+        point: Point2D, 
+        vecteur_directeur: np.ndarray | list[int,int], 
+        longeur: float, 
+        name: str|None, 
+        color: Colors = Colors.BLACK
+    ) -> None : ...
+
+    @overload
+    def __init__(
+        self, 
+        point: Point2D, 
+        angle: float, 
+        longeur: float, 
+        name: str|None = None, 
+        color: Colors = Colors.BLACK
+    ) -> None : ...
+
+    def __init__(
+            self,
+            point1: Point2D, 
+            *args, 
+            name: str|None = None, 
+            color: Colors = Colors.BLACK
+    ) -> None:
+
+        # 1 Argument : (point1, point2)
+        if len(args) == 1 and isinstance(args[0], Point2D) : 
+            point2 = args[0]
+        # 2 Arguments : (point, angle, longeur)
+        elif len(args) == 2 and isinstance(args[0], float):
+            angle = args[0]
+            longeur = args[0]
+            u = np.array([cos(angle), sin(angle)])
+            point2 = Point2D(point1.array + u*longeur)
+        # 2 Arguments : (point, vecteur_directeur, longeur)
+        elif len(args) == 2 and isinstance(args[0], (np.ndarray, list[int, int])):
+            u = args[0]
+            longeur = args[0]
+            point2 = Point2D(point1.array + u*longeur)
+        else : 
+            raise TypeError('Les paramètres renseigner ne sont pas correcte')
+
 
         if point1 == point2:
             raise ValueError("Les deux points doivent être différent")
@@ -162,7 +215,7 @@ class Segment2D(Droite2D):
 
         n1 = point1.name or "?"
         n2 = point2.name or "?"
-        self.name = f"[{n1} {n2}]"
+        self.name = name or f"[{n1} {n2}]"
         self.color = color
 
     @property
@@ -279,11 +332,23 @@ class Structure2D:
         for s in self.segments:
             pts.add(s.point1)
             pts.add(s.point2)
+        self.points_set = pts
         self.points: list[Point2D] = list(pts)
 
+        # Distances initiales entre les points
         self._distances_initiales: dict[tuple[Point2D, Point2D], float] = {}
         for s in self.segments:
             self._distances_initiales[(s.point1, s.point2)] = s.longeur
+
+        # Angles initiaux entre le 1er segment de référence et tous les autres segments
+        self._angles_initiaux: dict[tuple[Segment2D, Segment2D, float]] = {}
+        if len(self.segments) > 1:
+            s_ref = self.segments[0]
+            u1 = s_ref.vector_director
+            for s in self.segments[1:]:
+                u2 = s.vector_director
+                theta0 = atan2(det_2_vector2d(u1, u2), float(u1 @ u2))
+                self._angles_initiaux[(s_ref, s)] =  theta0
 
     @property
     def centre_gravite(self) -> Point2D:
@@ -313,10 +378,21 @@ class Structure2D:
 
     def equations(self) -> list[float]:
         residus = []
+
+        # 1. conservations des longeurs
         for (p1, p2), l0 in self._distances_initiales.items():
             dx = p2.x - p1.x
             dy = p2.y - p1.y
             residus.append((dx**2 + dy**2) - l0**2)
+
+        # 2. Conservations des angles relatifs entre les segments
+        for (s1, s2), theta0 in self._angles_initiaux.items():
+            u1 = s1.vector_director
+            u2 = s2.vector_director
+            actuel_theta = atan2(det_2_vector2d(u1, u2), float(u1 @ u2))
+            d_theta = (actuel_theta - theta0 + pi) % (2 * pi) - pi
+            residus.append(d_theta)
+
         return residus
 
     def draw(self, ax: plt.Axes, color: Colors | None = None) -> plt.Axes:
@@ -331,21 +407,177 @@ class Structure2D:
 
         return ax
 
+    @overload
+    def add_structures(self, structures: list[Structure2D], /): ...
 
-def to_structure2d(element: Structure2D | Segment2D) -> Structure2D:
+    @overload
+    def add_structures(self, *structures: Structure2D): ...
+
+    def add_structures(self, *structures: Structure2D | list[Structure2D]) -> None:
+
+        if len(structures) == 1 and isinstance(structures[0], (list, tuple)):
+            item = structures[0]
+        elif isinstance(structures, tuple) : 
+            item = structures
+        else : 
+            raise TypeError('structure doit être une liste de Structure2D ou des paramètre Structure2D')
+
+        for st in item : 
+            if isinstance(st, Structure2D) and st.points_set.intersection(self.points_set): 
+                self.points_set = self.points_set.union(st.points_set)
+                self.points = list(self.points_set)
+
+                self.segments_set = self.segments_set.union(st.segments_set)
+                self.segments = list(self.segments_set)
+            else : 
+                raise JonctionError('Au moints un point doit être commun entre la structure et le bati')
+
+    def add_segment(self, segment: Segment2D) -> None :
+
+        if isinstance(segment, Segment2D):
+            pt_set = set(segment.points)
+            if pt_set.intersection(self.points_set):
+                self.points_set = self.points_set.union(pt_set)
+                self.points = list(self.points_set)
+
+                self.segments_set = self.segments_set.add(segment)
+                self.segments = list(self.segments_set)
+            else :
+                raise JonctionError('Au moins un point doit être commun entre le segment et le bati')
+        else : 
+            raise TypeError('segment doit être un Segment2D')
+
+
+class Bati2D:
+    @overload
+    def __init__(
+        self,
+        bati: Structure2D | Segment2D,
+        point: Point2D | None = None,
+        axe: Literal["x", "y"] = "x",
+        inverser: bool = False
+    ) -> None: ...
+
+    @overload
+    def __init__(
+        self, 
+        bati: Structure2D | Segment2D, 
+        point: Point2D | None = None, 
+        angle: float = 0.0,
+        inverser: bool = False
+    ) -> None: ...
+
+    def __init__(
+        self,
+        bati: Structure2D | Segment2D,
+        point: Point2D | None = None,
+        orientation: Literal["x", "y"] | float = "x",
+        inverser: bool = False
+    ):
+
+        bati = to_structure2d(bati)
+
+        if point is None : 
+            point = bati.points[0]
+        elif point not in bati:
+            raise JonctionError(
+                f"Le point d'ancrage {point} doit appartenir à la structure à encastrer"
+            )
+
+        # u : vecteur directeur de la barre d'appui du bâti
+        # n : vecteur normal pointant de la barre d'appui vers le point d'ancrage
+        if isinstance(orientation, str) and orientation.lower() == "x":
+            u = np.array([1.0, 0.0])
+            n = np.array([0.0, 1.0])
+        elif isinstance(orientation, str) and orientation.lower() == "y":
+            u = np.array([0.0, 1.0])
+            n = np.array([1.0, 0.0])
+        elif isinstance(orientation, (float, int, np.number)) and not isinstance(orientation, bool):
+            angle = float(orientation)
+            n = np.array([-cos(angle), -sin(angle)])
+            u = np.array([sin(angle), -cos(angle)])
+        else:
+            raise ValueError("L'axe doit être 'x', 'y' ou un angle en radians")
+
+        if inverser:
+            u = -u
+            n = -n
+
+        # Affichage bati
+        sol_point0 = Point2D(point.array - RAYON_LAISON * n, name="Bati_0")
+        sol_point1 = Point2D(sol_point0.array - RAYON_LAISON * u, name="Bati_1")
+        sol_point2 = Point2D(sol_point0.array + RAYON_LAISON * u, name="Bati_2")
+        sol_point3 = Point2D(sol_point0.array - RAYON_LAISON * n - RAYON_LAISON * u, name="Bati_3")
+        sol_point4 = Point2D(sol_point1.array - RAYON_LAISON * n - RAYON_LAISON * u, name="Bati_4")
+        sol_point5 = Point2D(sol_point2.array - RAYON_LAISON * n - RAYON_LAISON * u, name="Bati_5")
+
+        structure_sol = Structure2D(
+            Segment2D(point, sol_point0),
+            Segment2D(sol_point0, sol_point1),
+            Segment2D(sol_point0, sol_point2),
+            Segment2D(sol_point0, sol_point3),
+            Segment2D(sol_point1, sol_point4),
+            Segment2D(sol_point2, sol_point5),
+        )
+
+        # Propriétées
+        self.bati = bati
+        self.jonction_bati = structure_sol
+        self.point_ext1 = sol_point1
+        self.point_jonction = point
+        self.point_ext2 = sol_point2
+
+        self._init_points = [point.array for point in self.bati.points]
+
+    def equations(self) -> list[float]:
+        residus: list[float] = []
+        for i, point in enumerate(self.bati.points) : 
+            residus.append(point.distance(Point2D(self._init_points[i])))
+
+        return residus
+
+    def draw(
+        self, 
+        ax: plt.Axes, 
+        longeur: float = RAYON_LAISON, 
+        inverser: bool = False
+    ) -> plt.Axes:
+
+        self.bati.draw(ax, self.bati.color)
+
+        self.jonction_bati.draw(ax, self.bati.color)
+
+        return ax
+
+
+def to_structure2d(element: Bati2D | Structure2D | Segment2D) -> Structure2D:
 
     if isinstance(element, Structure2D):
         return element
     elif isinstance(element, Segment2D):
         return Structure2D(element)
+    elif isinstance(element, Bati2D):
+        return element.bati
     else:
         raise TypeError(
             f"Attendu Structure2D ou Segment2D, reçu {type(element).__name__}"
         )
 
 
-def det_2_vector2d(u: Segment2D | Droite2D, v: Segment2D | Droite2D) -> float:
+def det_2_vector2d(u: np.ndarray, v: np.ndarray) -> float:
+
+    if isinstance(u, np.ndarray):
+        pass
+    else : 
+        raise TypeError('u doit être un np.ndarray')
+    
+    if isinstance(v, np.ndarray):
+        pass
+    else : 
+        raise TypeError('v doit être un np.ndarray')
+    
     return float(u[0] * v[1] - u[1] * v[0])
+
 
 
 if __name__ == "__main__":
