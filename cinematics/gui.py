@@ -6,7 +6,7 @@ from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
 
 from .geometry import Point2D, Segment2D, Structure2D
 from .joints import (
-    LiaisonBati2D,
+    Bati2D,
     LiaisonPivot2D,
     LiaisonGlissiere2D,
     LiaisonPivotGlissant2D,
@@ -30,6 +30,7 @@ class MechanismGUI:
         self.points: dict[str, Point2D] = {}
         self.initial_coords: dict[str, tuple[float, float]] = {}
         self.segments: dict[str, Segment2D] = {}
+        self.bati: Bati2D | None = None 
         self.structures: dict[str, Structure2D] = {}
         self.liaisons: list[tuple[str, object]] = []
         self.motors: list[tuple[str, object]] = []
@@ -63,6 +64,7 @@ class MechanismGUI:
         self._build_tab_structures()
         self._build_tab_liaisons()
         self._build_tab_motors()
+        self._build_tab_bati()
 
         # Panneau droit : Graphique + Contrôles d'animation
         right_frame = ttk.Frame(self.root, padding=10)
@@ -186,14 +188,13 @@ class MechanismGUI:
         form.pack(fill=tk.X)
 
         types = [
-            "LiaisonBati2D",
             "LiaisonPivot2D",
             "LiaisonGlissiere2D",
             "LiaisonPivotGlissant2D",
             "LiaisonEncastrement2D",
         ]
         self.cb_liaison_type = ttk.Combobox(form, values=types, state="readonly")
-        self.cb_liaison_type.set("LiaisonBati2D")
+        self.cb_liaison_type.set("LiaisonPivot2D")
         self.cb_liaison_type.bind("<<ComboboxSelected>>", lambda e: self._update_liaison_fields())
 
         ttk.Label(form, text="Type :").grid(row=0, column=0, sticky="w", pady=2)
@@ -275,6 +276,35 @@ class MechanismGUI:
 
         self._update_motor_fields()
 
+    # --- Onglet 6 : Bati ---
+    def _build_tab_bati(self) -> None:
+        tab = ttk.Frame(self.notebook, padding=10)
+        self.notebook.add(tab, text="6. Bati")
+
+        form = ttk.LabelFrame(tab, text="Nouveau bati", padding=8)
+        form.pack(fill=tk.X)
+
+        self.var_st_name = tk.StringVar(value="Bati")
+        self.cb_st_color = ttk.Combobox(form, values=COLORS, state="readonly")
+        self.cb_st_color.set("black")
+
+        ttk.Label(form, text="Nom :").grid(row=0, column=0, sticky="w", pady=2)
+        ttk.Entry(form, textvariable=self.var_st_name).grid(row=0, column=1, sticky="ew", pady=2)
+
+        ttk.Label(form, text="Couleur :").grid(row=1, column=0, sticky="w", pady=2)
+        self.cb_st_color.grid(row=1, column=1, sticky="ew", pady=2)
+
+        ttk.Label(form, text="Segments (Ctrl+clic) :").grid(row=2, column=0, columnspan=2, sticky="w", pady=(4, 2))
+        self.lb_st_segs = tk.Listbox(form, selectmode=tk.MULTIPLE, height=5, exportselection=False)
+        self.lb_st_segs.grid(row=3, column=0, columnspan=2, sticky="ew")
+
+        ttk.Button(form, text="Créer le bati", command=self._add_bati).grid(row=4, column=0, columnspan=2, pady=6, sticky="ew")
+
+        #self.list_bati = tk.Listbox(tab, height=10)
+        #self.list_bati.pack(fill=tk.BOTH, expand=True, pady=(8, 4))
+        ttk.Button(tab, text="Supprimer sélection", command=self._del_bati).pack(fill=tk.X)
+
+
     # =========================================================================
     # LOGIQUE DE MISE À JOUR DES CHAMPS DYNAMIQUES
     # =========================================================================
@@ -286,14 +316,7 @@ class MechanismGUI:
         self.cb_l_seg.grid_remove()
         self.lbl_l4.grid_remove()
 
-        if ltype == "LiaisonBati2D":
-            self.lbl_l1.config(text="Structure :")
-            self.lbl_l3.config(text="Point d'ancrage :")
-            self.lbl_l4.config(text="Angle bâti (deg) :")
-            self.lbl_l4.grid(row=4, column=0, sticky="w", pady=2)
-            self.entry_l_angle.grid(row=4, column=1, sticky="ew", pady=2)
-
-        elif ltype in ("LiaisonPivot2D", "LiaisonEncastrement2D"):
+        if ltype in ("LiaisonPivot2D", "LiaisonEncastrement2D"):
             self.lbl_l1.config(text="Structure 1 :")
             self.lbl_l2.config(text="Structure 2 :")
             self.lbl_l2.grid(row=2, column=0, sticky="w", pady=2)
@@ -447,9 +470,9 @@ class MechanismGUI:
             st1 = self.structures[self.cb_l_st1.get()]
             pt1 = self.points[self.cb_l_pt1.get()]
 
-            if ltype == "LiaisonBati2D":
+            if ltype == "Bati2D":
                 ang = radians(float(self.var_l_angle.get()))
-                liaison = LiaisonBati2D(st1, pt1, orientation=ang)
+                liaison = Bati2D(st1, pt1, orientation=ang)
                 desc = f"Bâti : {st1.name} en {pt1.name}"
             elif ltype == "LiaisonPivot2D":
                 st2 = self.structures[self.cb_l_st2.get()]
@@ -518,6 +541,30 @@ class MechanismGUI:
         self.list_motors.delete(sel[0])
         self._redraw_preview()
 
+    def _add_bati(self) -> None:
+        try:
+            name = self.var_st_name.get().strip()
+            if not name or name in self.bati:
+                raise ValueError("Nom de structure vide ou déjà utilisé.")
+            indices = self.lb_st_segs.curselection()
+            if not indices:
+                raise ValueError("Sélectionnez au moins un segment.")
+            seg_keys = list(self.segments.keys())
+            selected_segs = [self.segments[seg_keys[i]] for i in indices]
+            st = Structure2D(*selected_segs, name=name, color=self.cb_st_color.get())
+            self.bati = st
+            self._refresh_selectors()
+            self._redraw_preview()
+        except Exception as e:
+            messagebox.showerror("Erreur Structure", str(e))
+
+    def _del_bati(self) -> None:
+        if not sel:
+            return
+        self.bati = None
+        self._refresh_selectors()
+        self._redraw_preview()
+
     # =========================================================================
     # PRÉVISUALISATION ET ANIMATION
     # =========================================================================
@@ -525,6 +572,10 @@ class MechanismGUI:
         self.ax.clear()
         self.ax.grid(True, linestyle="--", alpha=0.5)
         self.ax.set_aspect("equal", adjustable="box")
+
+        # Dessin bati
+        if self.bati is not None:
+            self.bati.draw(self.ax) 
 
         # Dessin des structures ou segments isolés
         if self.structures:
@@ -547,6 +598,7 @@ class MechanismGUI:
         if self.structures and self.liaisons:
             try:
                 meca = Mechanism(
+                    self.bati,
                     list(self.structures.values()),
                     [l for _, l in self.liaisons],
                     [m for _, m in self.motors],
@@ -562,10 +614,10 @@ class MechanismGUI:
         self.canvas.draw()
 
     def _start_animation(self) -> None:
-        if not self.structures or not self.liaisons or not self.motors:
+        if not self.structures or not self.liaisons or not self.motors or self.bati is None:
             messagebox.showwarning(
                 "Mécanisme incomplet",
-                "Il faut au moins une structure, une liaison et un moteur pour lancer l'animation.",
+                "Il faut au moins une structure, une liaison, un moteur et un bati pour lancer l'animation.",
             )
             return
 
@@ -575,6 +627,7 @@ class MechanismGUI:
             frames = int(self.var_frames.get())
 
             self.meca = Mechanism(
+                bati = self.bati,
                 structures=list(self.structures.values()),
                 liaisons=[l for _, l in self.liaisons],
                 motors=[m for _, m in self.motors],
@@ -667,7 +720,7 @@ class MechanismGUI:
         bielle = self.structures["Bielle"]
 
         liaisons_demo = [
-            ("Bâti : Bati en R", LiaisonBati2D(bati, self.points["R"], orientation=pi / 4)),
+            ("Bâti : Bati en R", Bati2D(bati, self.points["R"], orientation=pi / 4)),
             ("Pivot : Bati / Manivelle en O", LiaisonPivot2D(bati, manivelle, point1=self.points["O"])),
             ("Pivot : Manivelle / Bielle en A", LiaisonPivot2D(manivelle, bielle, point1=self.points["A"])),
             ("Pivot-Glissant : Bielle sur [O R] (pt B)", LiaisonPivotGlissant2D(bati, bielle, self.segments["[O R]"], point_coulissant=self.points["B"])),
