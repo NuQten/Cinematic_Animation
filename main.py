@@ -6,6 +6,14 @@ from pathlib import Path
 FILE = Path(__file__).absolute()
 DIR = FILE.parent
 PATH_DATA = DIR / "data"
+PATH_MECHANISM = PATH_DATA / "mechanism"
+PATH_CSV_EXPORT = PATH_DATA / "export"
+
+
+PATH_STEPHEN_III = PATH_MECHANISM / "stephenIII.json"
+PATH_BIELLE_MANIVELLE = PATH_MECHANISM / "bielle_manivelle.json"
+PATH_LEVAGE_VERIN = PATH_MECHANISM / "levage_verin.json"
+
 
 
 from cinematics.geometry import Point2D, Segment2D, Structure2D
@@ -70,12 +78,11 @@ def exemple_bielle_manivelle(save: bool = False) -> None:
         path = PATH_DATA / f"{meca.name}.json"
         meca.to_json(path)
 
-    fig, ax = plt.subplots(figsize=(7, 7))
+    _, ax = plt.subplots(figsize=(7, 7))
 
     anim = meca.animate(ax)
 
     plt.show()
-
 
 def exemple_stephenIII(
     save: bool = False, bloc: bool = True, interval: bool = False
@@ -147,19 +154,18 @@ def exemple_stephenIII(
         path = PATH_DATA / f"{meca.name}.json"
         meca.to_json(path)
 
-    fig, ax = plt.subplots(figsize=(7, 7))
+    _, ax = plt.subplots(figsize=(7, 7))
 
     anim = meca.animate(ax, bloquage=bloc)
 
     plt.show()
-
 
 def animate_from_json(path: str | Path, bloc: bool = True) -> None:
 
     path = Path(path)
     meca = Mechanism.from_json(path)
 
-    fig, ax = plt.subplots(figsize=(7, 7))
+    _, ax = plt.subplots(figsize=(7, 7))
 
     anim = meca.animate(ax, bloquage=bloc)
 
@@ -167,10 +173,9 @@ def animate_from_json(path: str | Path, bloc: bool = True) -> None:
 
 def exemple_show_kinematics_trajectory():
 
-    path = PATH_DATA / "stephenIII.json"
-    meca = Mechanism.from_json(path)
+    meca = Mechanism.from_json(PATH_STEPHEN_III)
 
-    fig, ax = plt.subplots(figsize=(7, 7))
+    _, ax = plt.subplots(figsize=(7, 7))
     # Affiche les trajectoires de C et D en direct pendant l'animation tout en stockant les données
     anim = meca.animate(
         ax,
@@ -178,7 +183,8 @@ def exemple_show_kinematics_trajectory():
         frames=200,
         bloquage=False,
         trajectories=[meca.point_from_name["C"], meca.point_from_name["D"]],
-        kinematics_point= meca.point_from_name["D"],
+        kinematics_point= [meca.point_from_name["C"], meca.point_from_name["D"]],
+        kinematics_value='pa',
         kinematics_composante="norm",
     )
     plt.show()
@@ -189,11 +195,30 @@ def exemple_show_kinematics_trajectory():
     meca.show_kinematics(meca.point_from_name["C"], composante="x")
     plt.show()
 
+def exemple_export_csv():
+
+    meca = Mechanism.from_json(PATH_STEPHEN_III)
+
+    _, ax = plt.subplots(figsize=(7, 7))
+
+    anim = meca.animate(ax)
+
+    plt.show()
+
+    # 1. Exporter tous les points mobiles dans un CSV
+    meca.simulation_to_csv("exports/stephenson_cinematique.csv")
+
+    # 2. Ou exporter uniquement une sélection de points (ex. C et D) avec séparateur virgule
+    meca.simulation_to_csv(
+        "exports/coulisseau_D.csv",
+        [meca.point_from_name['C'], meca.point_from_name['D']], 
+        delimiter=",")
 
 if __name__ == "__main__":
 
     # exemple_bielle_manivelle(save=True)
     # exemple_stephenIII(save=True, bloc=True, interval=True)
     #animate_from_json(path, bloc= True)
-    exemple_show_kinematics_trajectory()
+    #exemple_show_kinematics_trajectory()
+    exemple_export_csv()
     
