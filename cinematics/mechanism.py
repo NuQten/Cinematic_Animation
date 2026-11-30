@@ -1,9 +1,9 @@
 from __future__ import annotations
 
+import csv
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any, Literal
-from collections.abc import Sequence
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -15,6 +15,32 @@ from .geometry import Bati2D, Point2D, Segment2D, Structure2D, to_structure2d
 from .joints import Liaison
 from .motors import Motor
 
+KinematicsValue = Literal[
+    "p",
+    "v",
+    "a",
+    "pv",
+    "vp",
+    "pa",
+    "ap",
+    "va",
+    "av",
+    "pva",
+    "pav",
+    "vpa",
+    "vap",
+    "apv",
+    "avp",
+    "all",
+]
+
+KinematicsComposante = Literal[
+    "x",
+    "y",
+    "norm",
+    "all"
+]
+
 
 class Mechanism:
     def __init__(
@@ -23,34 +49,37 @@ class Mechanism:
         structures: list[Structure2D | Segment2D],
         liaisons: list[Liaison],
         motors: list[Motor] | None = None,
-        name: str | None = None, 
+        name: str | None = None,
         rayon_liaison: float | None = None,
-        tolerance: float | None = None
+        tolerance: float | None = None,
     ) -> None:
 
         self.bati = bati
         self.structures = [to_structure2d(s) for s in structures]
-        self.structures_by_name: dict[str, Structure2D] = {st.name: st for st in self.structures}
+        self.structures_by_name: dict[str, Structure2D] = {
+            st.name: st for st in self.structures
+        }
         self.liaisons = liaisons
         self.motors = motors or []
-        self.name = name or 'mechanism'
+
+        self.name = name or "mechanism"
         self.rayon_liaison = rayon_liaison or RAYON_LAISON
         self.tolerance = tolerance or TOLERANCE
 
         # Identifie tout les points du mecanisme
-        all_points = set()
-        all_points.update(self.bati.bati.points)
+        self.points: set[Point2D] = set()
+        self.points.update(self.bati.bati.points)
         for structure in self.structures:
-            all_points.update(structure.points)
-        self.point_from_name: dict[str, Point2D] = {pt.name: pt for pt in all_points}
-        
+            self.points.update(structure.points)
+        self.points: list[Point2D] = list(self.points)
+        self.point_from_name: dict[str, Point2D] = {pt.name: pt for pt in self.points}
 
         # Identifie tout les points fixe
         self.points_fixes: set[Point2D] = set(self.bati.bati.points)
 
         # Identifie les points mobiles
         self.points_mobiles: list[Point2D] = [
-            point for point in all_points if point not in self.points_fixes
+            point for point in self.points if point not in self.points_fixes
         ]
 
         # Vecteur d'état inital X0 = [xA, yA, xB, yB, ...]
@@ -58,54 +87,78 @@ class Mechanism:
             [coord for point in self.points_mobiles for coord in (point.x, point.y)]
         )
 
-        self.X = None
+        # Vecteur d'était intermédiarie X, X_dot et X_ddot (positions, vitesse, accélerations)
+        self.X: np.ndarray | None = None
         self.X_dot: np.ndarray = np.zeros_like(self.X0)
         self.X_ddot: np.ndarray = np.zeros_like(self.X0)
-        self.is_solved: bool = True
-        self.bloquage: bool = True
-        self._init_history()
 
+        # Propriéte d'animation
+        self.is_solved: bool = True
+        self._bloquage: bool = True
+        self._max_frames: int
+
+        # Propriéte d'affichage des trajectoires
+        self._trajectory_points: tuple[Point2D] | None
+        
+        # Propriéte d'affichage des valeurs kinematiques
+        self._kinematics_axes: np.ndarray | None
+        self._kinematics_point: Sequence[Point2D] | None
+        self._kinematics_value: KinematicsValue
+        self._kinematics_composante: str
+
+        # Dictionnaire stockant les valeurs cinématiques des points mobiles
+        self._history: dict[str, Any]
+        """{
+            't': [],
+            'solved: [],
+            'pos': {id(Point2D): [(x, y), ...]},
+            'vel': {id(Point2D): [(vx, vy), ...]},
+            'acc': {id(Point2D): [(ax, ay), ...]},
+        }"""
+
+        self._init_history()
 
     @property
     def state(self) -> Statut:
 
-        Ec = 3*len(self.structures)
+        Ec = 3 * len(self.structures)
         Ic = 0
         for liaison in self.liaisons:
             Ic += 3 - liaison.nb_ddl
         m = len(self.motors)
 
-        h = Ic + m - Ec  
-        if h == 0 : 
+        h = Ic + m - Ec
+        if h == 0:
             return Statut.ISOSTATIC
-        elif h > 0 : 
+        elif h > 0:
             return Statut.HYPERSTATIC
-        else : 
+        else:
             return Statut.HYPOSTATIC
 
     ### Gestion de stockage des valeurs kinétique du mécanisme ###
+
     def _init_history(self) -> None:
         """Réinitialise le stockage des données cinématiques."""
-        self._history: dict[str, Any] = {
+        self._history: dict[str, list | dict[int, list]] = {
             "t": [],
             "solved": [],
-            "pos": {id(p): [] for p in self.points_mobiles},
-            "vel": {id(p): [] for p in self.points_mobiles},
-            "acc": {id(p): [] for p in self.points_mobiles},
+            "pos": {id(p): [] for p in self.points},
+            "vel": {id(p): [] for p in self.points},
+            "acc": {id(p): [] for p in self.points},
         }
 
     def _record_step(self, t: float) -> None:
         """Enregistre l'état cinématique courant dans l'historique."""
         self._history["t"].append(t)
         self._history["solved"].append(self.is_solved)
-        for p in self.points_mobiles:
+        for p in self.points:
             pid = id(p)
             self._history["pos"][pid].append(p.array.copy())
             self._history["vel"][pid].append(self.get_velocity(p))
             self._history["acc"][pid].append(self.get_acceleration(p))
 
     ### Gestion du mécanisme ###
-        
+
     def _update_positions(self, X: np.ndarray) -> None:
         for i, point in enumerate(self.points_mobiles):
             point.x = float(X[2 * i])
@@ -150,15 +203,19 @@ class Mechanism:
         # Si on était bloqué près d'une singularité (self.X != self.X0),
         # on retente depuis la configuration initiale saine self.X0
         if self.X is not None:
-            sol_init = optimize.least_squares(self.systeme_constraintes, self.X0, method="lm")
-            max_residus_init = float(np.max(np.abs(sol_init.fun))) if len(sol_init.fun) > 0 else 0.0
+            sol_init = optimize.least_squares(
+                self.systeme_constraintes, self.X0, method="lm"
+            )
+            max_residus_init = (
+                float(np.max(np.abs(sol_init.fun))) if len(sol_init.fun) > 0 else 0.0
+            )
             if sol_init.success and max_residus_init < tolerance:
                 self.X = sol_init.x
                 self._update_positions(self.X)
                 self._compute_kinematics(sol_init.jac)
                 self.is_solved = True
                 return True
-        
+
         self._update_positions(X)
         self.X_dot = np.zeros_like(self.X0)
         self.X_ddot = np.zeros_like(self.X0)
@@ -215,8 +272,12 @@ class Mechanism:
         eps = 1e-6
         X_save = self.X.copy()
         phi_0 = np.array(self.systeme_constraintes(X_save), dtype=float)
-        phi_plus = np.array(self.systeme_constraintes(X_save + eps * self.X_dot), dtype=float)
-        phi_minus = np.array(self.systeme_constraintes(X_save - eps * self.X_dot), dtype=float)
+        phi_plus = np.array(
+            self.systeme_constraintes(X_save + eps * self.X_dot), dtype=float
+        )
+        phi_minus = np.array(
+            self.systeme_constraintes(X_save - eps * self.X_dot), dtype=float
+        )
         self._update_positions(X_save)  # Restaure exactement les positions
 
         j_dot_x_dot = (phi_plus - 2.0 * phi_0 + phi_minus) / (eps**2)
@@ -293,20 +354,19 @@ class Mechanism:
         )
 
     def _step_animation(
-            self,
-            frame: int,
-            ax: plt.Axes, 
-            dt: float,
-            xlim: tuple,
-            ylim: tuple
+        self, 
+        frame: int, 
+        ax: plt.Axes, 
+        dt: float, 
+        xlim: tuple, 
+        ylim: tuple
     ) -> list:
 
         ax.clear()
         ax.set_xlim(xlim)
         ax.set_ylim(ylim)
         ax.set_aspect("equal", adjustable="box")
-        ax.grid(which='both', alpha=0.3)
-
+        ax.grid(which="both", alpha=0.3)
 
         # 1. Avance les moteurs (gère automatiquement l'inversion sur val_min / val_max)
         if frame > 0:
@@ -316,7 +376,7 @@ class Mechanism:
         # 2. Résout la géométrie
         if not self.solve():
             # Si bloquage=False, on recule d'un pas et on inverse le sens des moteurs
-            if not self.bloquage and frame > 0:
+            if not self._bloquage and frame > 0:
                 for motor in self.motors:
                     motor.update(dt, blocked=True)
                 self.solve()
@@ -331,11 +391,13 @@ class Mechanism:
 
         # 5. Affichage en temps réel des courbes cinématiques sur la 2e figure
         if self._kinematics_point is not None and self._kinematics_axes is not None:
-            self.plot_kinematics(
-                self._kinematics_axes,
-                self._kinematics_point,
-                composante=self._kinematics_composante,
-            )
+            for i, pt in enumerate(self._kinematics_point):
+                self.plot_kinematics(
+                    axes= self._kinematics_axes[i],
+                    point= pt,
+                    value= self._kinematics_value,
+                    composante= self._kinematics_composante,
+                )
 
         self.draw(ax)
 
@@ -348,17 +410,20 @@ class Mechanism:
         frames: int = 200,
         repeat: bool = True,
         bloquage: bool = True,
-        trajectories: Sequence[Point2D] | bool = True,
-        kinematics_point: Point2D | None = None,
+        trajectories: Sequence[Point2D] | bool = False,
+        kinematics_point: Sequence[Point2D] | None = None,
+        kinematics_value: KinematicsValue = 'all',
         kinematics_composante: Literal["x", "y", "norm"] = "norm",
     ) -> FuncAnimation:
 
-        self.bloquage = bloquage
+        self._bloquage = bloquage
         self._max_frames = frames
         self._init_history()
 
         if trajectories is True:
-            self._trajectory_points: tuple[Point2D, ...] | None = tuple(self.points_mobiles)
+            self._trajectory_points: tuple[Point2D, ...] | None = tuple(
+                self.points_mobiles
+            )
         elif trajectories:
             self._trajectory_points = tuple(trajectories)
         else:
@@ -366,11 +431,16 @@ class Mechanism:
 
         # Configuration de la seconde figure cinématique en direct
         self._kinematics_point = kinematics_point
+        self._kinematics_value = kinematics_value
         self._kinematics_composante = kinematics_composante
+        
         if kinematics_point is not None:
-            fig_kin, axes_kin = plt.subplots(3, 1, figsize=(8, 7), sharex=True)
-            self._kinematics_axes: np.ndarray | None = np.asarray(axes_kin)
-            fig_kin.show()
+            list_axes_kin: list[plt.Axes] = []
+            for _ in kinematics_point : 
+                fig_kin, axes_kin = plt.subplots(len(kinematics_value), 1, figsize=(8, 7), sharex=True)
+                list_axes_kin.append(np.asarray(axes_kin))
+                fig_kin.show()
+            self._kinematics_axes: np.ndarray | None = np.asarray(list_axes_kin)
         else:
             self._kinematics_axes = None
 
@@ -384,7 +454,7 @@ class Mechanism:
         list_x.extend([p.x for p in self.bati.bati.points])
         min_x = np.min(list_x)
         max_x = np.max(list_x)
-        
+
         list_y: list = []
         list_y.extend([p.y for st in self.structures for p in st.points])
         list_y.extend([p.y for p in self.bati.bati.points])
@@ -397,10 +467,10 @@ class Mechanism:
         return FuncAnimation(
             ax.get_figure(),
             self._step_animation,
-            frames= frames,
-            fargs= (ax, dt, xlim, ylim),
-            interval = int(dt * 1000),
-            repeat= repeat
+            frames=frames,
+            fargs=(ax, dt, xlim, ylim),
+            interval=int(dt * 1000),
+            repeat=repeat,
         )
 
     def _extract_kinematics_series(
@@ -465,6 +535,7 @@ class Mechanism:
         self,
         axes: Sequence[plt.Axes],
         point: Point2D,
+        value: KinematicsValue = 'all',
         composante: Literal["x", "y", "norm"] = "norm",
     ) -> np.ndarray:
         """Met à jour les courbes position, vitesse et accélération sur `axes` (pendant animate)."""
@@ -472,25 +543,53 @@ class Mechanism:
         if len(self._history["t"]) == 0:
             return ax_arr
 
-        t, p_val, v_val, a_val, suffixe = self._extract_kinematics_series(point, composante)
+        t, p_val, v_val, a_val, suffixe = self._extract_kinematics_series(
+            point, composante
+        )
         nom_pt = point.name or "P"
 
         for sub_ax in ax_arr:
             sub_ax.clear()
             sub_ax.grid(True, alpha=0.3)
 
-        ax_arr[0].plot(t, p_val, color="royalblue", linewidth=1.8, label=f"Position ${nom_pt}{suffixe}(t)$")
-        ax_arr[0].set_ylabel("Position")
-        ax_arr[0].legend(loc="upper right")
+        i = 0
+        if 'p' in value.lower() or value == 'all':
+            ax_arr[i].plot(
+                t,
+                p_val,
+                color="royalblue",
+                linewidth=1.8,
+                label=f"Position ${nom_pt}{suffixe}(t)$",
+            )
+            ax_arr[i].set_ylabel("Position")
+            ax_arr[i].legend(loc="upper right")
+            i += 1
 
-        ax_arr[1].plot(t, v_val, color="darkorange", linewidth=1.8, label=f"Vitesse $v_{{{nom_pt}{suffixe}}}(t)$")
-        ax_arr[1].set_ylabel("Vitesse")
-        ax_arr[1].legend(loc="upper right")
+        if 'v' in value.lower() or value == 'all':
+            ax_arr[i].plot(
+                t,
+                v_val,
+                color="darkorange",
+                linewidth=1.8,
+                label=f"Vitesse $v_{{{nom_pt}{suffixe}}}(t)$",
+            )
+            ax_arr[i].set_ylabel("Vitesse")
+            ax_arr[i].legend(loc="upper right")
+            i += 1
 
-        ax_arr[2].plot(t, a_val, color="crimson", linewidth=1.8, label=f"Accélération $a_{{{nom_pt}{suffixe}}}(t)$")
-        ax_arr[2].set_ylabel("Accélération")
-        ax_arr[2].set_xlabel("Temps [s]")
-        ax_arr[2].legend(loc="upper right")
+        if 'a' in value.lower() or value == 'all':
+            ax_arr[i].plot(
+                t,
+                a_val,
+                color="crimson",
+                linewidth=1.8,
+                label=f"Accélération $a_{{{nom_pt}{suffixe}}}(t)$",
+            )
+            ax_arr[i].set_ylabel("Accélération")
+            ax_arr[i].legend(loc="upper right")
+            i += 1
+
+        ax_arr[i-1].set_xlabel("Temps [s]")
 
         fig = ax_arr[0].get_figure()
         fig.suptitle(f"Cinématique de {nom_pt} (composante : {composante})")
@@ -523,6 +622,7 @@ class Mechanism:
         self,
         point: Point2D,
         axes: Sequence[plt.Axes] | None = None,
+        value: KinematicsValue = 'all',
         composante: Literal["x", "y", "norm"] = "norm",
     ) -> tuple[plt.Figure, np.ndarray]:
         """Affiche les courbes position, vitesse et accélération après l'exécution de animate()."""
@@ -535,7 +635,7 @@ class Mechanism:
             ax_arr = np.asarray(axes)
             fig = ax_arr[0].get_figure()
 
-        self.plot_kinematics(ax_arr, point, composante=composante)
+        self.plot_kinematics(ax_arr, point, value=value ,composante=composante)
         return fig, ax_arr
 
     ### Obtenir velocité / accélerations d'un points ###
@@ -556,14 +656,114 @@ class Mechanism:
 
     ### Gestion de la serialisation ###
 
-    def to_json(self, path: str | Path) -> None : 
+    def to_json(self, path: str | Path) -> None:
         from .serialization import save_mechanism_json
+
         save_mechanism_json(self, path)
 
     @classmethod
-    def from_json(cls, path: str | Path) -> Mechanism : 
+    def from_json(cls, path: str | Path) -> Mechanism:
         from .serialization import load_mechanism_json
+
         return load_mechanism_json(path)
+
+
+    ### Gestion des exports de trajectoires et des valeur kinematiques ###
+
+    def simulation_to_csv(
+            self,
+            path: str | Path,
+            points: Sequence[Point2D] | bool = True,
+            value: KinematicsValue = 'all',
+            composante: Sequence[Literal['x', 'y', 'norm']] | Literal['all'] = 'all',
+            delimiter: str = ';'
+    ) -> None: 
+        if len(self._history['t']) == 0:
+            raise RuntimeError('Aucune donnée n\'a été enregistré : lancez d\'abord simulate()/animate()')
+        
+        path = Path(path)
+        path.parent.mkdir(parents=True, exist_ok=True)
+
+        if isinstance(points, bool) and points == True:
+            points:list[Point2D] = list(self.points)
+        elif isinstance(points, (list, tuple)) and len(points) > 0:
+            points:list[Point2D]
+        else : 
+            return TypeError('Il n\'y a pas de points choisie')
+
+        n_steps = len(self._history['t'])
+
+
+        # 1. Construction de l'en-tête
+        val_lower = value.lower()
+        want_p = val_lower == "all" or "p" in val_lower
+        want_v = val_lower == "all" or "v" in val_lower
+        want_a = val_lower == "all" or "a" in val_lower
+
+        comp_set = {"x", "y", "norm"} if composante == "all" else set(composante)
+
+        header_composante: list[str] = []
+        if want_p:
+            header_composante.extend([c for c in ("x", "y") if c in comp_set])
+        if want_v:
+            header_composante.extend([f"v{c}" for c in ("x", "y", "norm") if c in comp_set])
+        if want_a:
+            header_composante.extend([f"a{c}" for c in ("x", "y", "norm") if c in comp_set])
+        if not header_composante:
+            raise ValueError("La combinaison de `value` et `composante` ne sélectionne aucune colonne.")
+
+
+        len_header_point = len(header_composante)
+        headers: list[list[str]] = [['',''],['t', 'solved']]
+        for pt in points:
+            nom = pt.name or f'P_{id(pt)}'
+            headers[0].append(nom)
+            headers[0].extend([''] * (len_header_point-1))
+            headers[1].extend(header_composante)
+
+
+        # 2. Préparation des séries de points
+        series_points: dict[int, dict[str, np.ndarray]] = {}
+        for pt in points:
+            p_id = id(pt)
+            pos = np.array(self._history["pos"][p_id], dtype=float)
+            vel = np.array(self._history["vel"][p_id], dtype=float)
+            acc = np.array(self._history["acc"][p_id], dtype=float)
+
+            series_points[p_id] = {
+                "x": pos[:, 0],
+                "y": pos[:, 1],
+                "vx": vel[:, 0],
+                "vy": vel[:, 1],
+                "vnorm": np.linalg.norm(vel, axis=1),
+                "ax": acc[:, 0],
+                "ay": acc[:, 1],
+                "anorm": np.linalg.norm(acc, axis=1),
+            }
+
+        # 3. Ecriture ligne par ligne 
+        with open(path, 'w', encoding='utf-8') as f:
+            writer = csv.writer(f, delimiter=delimiter)
+            writer.writerows(headers)
+
+            for i in range(n_steps):
+                row: list[str | int | bool] = [
+                    self._history['t'][i],
+                    self._history['solved'][i]
+                ] 
+                for pt in points : 
+                    pt_data = series_points[id(pt)]
+                    for h in header_composante : 
+                        row.append(pt_data[h][i])
+
+                writer.writerow(row)
+
+
+
+
+
+
+
 
 
 if __name__ == "__main__":
