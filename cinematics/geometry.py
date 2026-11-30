@@ -25,38 +25,35 @@ class Point2D:
 
     def __init__(self, *args, name: str | None = None) -> None:
 
-        self.name = name
-
         # Default : Point2D() -> (0, 0)
         if len(args) == 0:
-            self.x, self.y = 0.0, 0.0
-
+            x, y = 0.0, 0.0
         # 1 Arg : Point2D(array)
         elif len(args) == 1:
-            self.x = float(args[0][0])
-            self.y = float(args[0][1])
-
+            x = float(args[0][0])
+            y = float(args[0][1])
         # 2 Args :
         elif len(args) == 2:
             # Point2D(x, y)
             if isinstance(args[0], (float, int, np.number)):
-                self.x = args[0]
-                self.y = args[1]
-
+                x = args[0]
+                y = args[1]
             # Point2D(array, name)
             else:
-                self.x = args[0][0]
-                self.y = args[0][1]
-                self.name = args[1]
-
+                x = args[0][0]
+                y = args[0][1]
+                name = args[1]
         # 3 Args : Point2D(x, y, name)
         elif len(args) == 3:
-            self.x = args[0]
-            self.y = args[1]
-            self.name = args[2]
-
+            x = args[0]
+            y = args[1]
+            name = args[2]
         else:
             raise TypeError("Arguments invalide pour initialiser un Point2D")
+
+        self.name: str | None = name
+        self.x: float = x
+        self.y: float = y
 
     @property
     def distance_from_origin(self) -> float:
