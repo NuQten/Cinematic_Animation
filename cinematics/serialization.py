@@ -55,13 +55,13 @@ def mechanism_to_dict(meca: Mechanism) -> dict[str, Any]:
             segments_data.append(
                 {
                     'id': seg_id,
-                    'pt_1': pt_1,
-                    'pt_2': pt_2,
+                    'point1': pt_1,
+                    'point2': pt_2,
                     'color': seg.color
                 }
             )
 
-        return seg_id
+        return segment_to_id[obj_id]
 
     def register_structure(st: Structure2D) -> str:
         obj_id = id(st)
@@ -73,7 +73,7 @@ def mechanism_to_dict(meca: Mechanism) -> dict[str, Any]:
                 {
                     'id': st_id,
                     'name': st.name,
-                    'seg': seg_id,
+                    'segments': seg_id,
                     'color': st.color
                 }
             )
@@ -101,10 +101,10 @@ def mechanism_to_dict(meca: Mechanism) -> dict[str, Any]:
             liaisons_data.append(
                 {
                     'type': liaison.__class__.__name__,
-                    'structure_1': register_structure(liaison.structure1),
-                    'structure_2': register_structure(liaison.structure2),
-                    'point_1': register_point(liaison.point1),
-                    'point_2': register_point(liaison.point2)
+                    'structure1': register_structure(liaison.structure1),
+                    'structure2': register_structure(liaison.structure2),
+                    'point1': register_point(liaison.point1),
+                    'point2': register_point(liaison.point2)
                 }
             )
         elif isinstance(liaison, (LiaisonGlissiere2D, LiaisonPivotGlissant2D)):
@@ -126,6 +126,7 @@ def mechanism_to_dict(meca: Mechanism) -> dict[str, Any]:
         if isinstance(motor, MotorRotatif2D):
             motors_data.append(
                 {
+                    'type': motor.__class__.__name__,
                     'segment': register_segment(motor.segment),
                     'angle_initial': motor.target_angle,
                     'vitesse_angulaire': motor.vitesse,
@@ -136,6 +137,7 @@ def mechanism_to_dict(meca: Mechanism) -> dict[str, Any]:
         elif isinstance(motor, MotorLinear2D):
             motors_data.append(
                 {
+                    'type': motor.__class__.__name__,
                     'point1': register_point(motor.point1),
                     'point2': register_point(motor.point2),
                     'course_initial': motor.target_length,
@@ -181,7 +183,7 @@ def mechanism_from_dict(data: dict[str, Any]) -> Mechanism:
     structures_by_id: dict[str, Structure2D] = {}
     for st in data['structures']:
         st_id = st['id']
-        list_segment = [segments_by_id[seg_id] for seg_id in st['seg']]
+        list_segment = [segments_by_id[seg_id] for seg_id in st['segments']]
         structures_by_id[st_id] = Structure2D(
             *list_segment,
             name = st['name'],
@@ -205,9 +207,16 @@ def mechanism_from_dict(data: dict[str, Any]) -> Mechanism:
     ]
 
     # 6. Liaisons
+    type_liaisons: dict[str, Any] = {
+        "LiaisonPivotGlissant2D": LiaisonPivotGlissant2D,
+        "LiaisonPivot2D": LiaisonPivot2D,
+        "LiaisonGlissiere2D": LiaisonGlissiere2D,
+        "LiaisonEncastrement2D": LiaisonEncastrement2D
+    }
+
     liaisons: list[Liaison] = []
     for liaison in data['liaisons']: 
-        if liaison['type'] == LiaisonEncastrement2D.__class__.__name__:
+        if liaison['type'] == "LiaisonEncastrement2D":
             liaisons.append(
                 LiaisonEncastrement2D(
                     structures_by_id[liaison['structure1']],
@@ -216,7 +225,7 @@ def mechanism_from_dict(data: dict[str, Any]) -> Mechanism:
                     points_by_id[liaison['point2']],
                 )
             )
-        elif liaison['type'] == LiaisonPivot2D.__class__.__name__:
+        elif liaison['type'] == "LiaisonPivot2D":
             liaisons.append(
                 LiaisonPivot2D(
                     structures_by_id[liaison['structure1']],
@@ -225,7 +234,7 @@ def mechanism_from_dict(data: dict[str, Any]) -> Mechanism:
                     points_by_id[liaison['point2']],
                 )
             )
-        elif liaison['type'] == LiaisonGlissiere2D.__class__.__name__:
+        elif liaison['type'] == "LiaisonGlissiere2D":
             liaisons.append(
                 LiaisonGlissiere2D(
                     structures_by_id[liaison['structure_rail']],
@@ -234,7 +243,7 @@ def mechanism_from_dict(data: dict[str, Any]) -> Mechanism:
                     points_by_id[liaison['point_coulissant']]
                 )
             )
-        elif liaison['type'] == LiaisonPivotGlissant2D.__class__.__name__:
+        elif liaison['type'] == "LiaisonPivotGlissant2D":
             liaisons.append(
                 LiaisonPivotGlissant2D(
                     structures_by_id[liaison['structure_rail']],
@@ -249,7 +258,7 @@ def mechanism_from_dict(data: dict[str, Any]) -> Mechanism:
     # 7. Moteurs
     moteurs: list[Motor] = []
     for moteur in data['moteurs']:
-        if moteur['type'] == MotorLinear2D.__class__.__name__:
+        if moteur['type'] == "MotorLinear2D":
             moteurs.append(
                 MotorLinear2D(
                     points_by_id[moteur['point1']],
@@ -260,7 +269,7 @@ def mechanism_from_dict(data: dict[str, Any]) -> Mechanism:
                     course_max= moteur['course_max']
                 )
             )
-        elif moteur['type'] == MotorRotatif2D.__class__.__name__:
+        elif moteur['type'] == "MotorRotatif2D":
             moteurs.append(
                 MotorRotatif2D(
                     segments_by_id[moteur['segment']],
@@ -279,7 +288,7 @@ def mechanism_from_dict(data: dict[str, Any]) -> Mechanism:
         liaisons= liaisons,
         motors= moteurs,
         name= data['name'],
-        rayon_liaison: data['rayon_liaison'],
+        rayon_liaison= data['rayon_liaison'],
         tolerance= data['tolerance']
     )
 

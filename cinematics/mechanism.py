@@ -128,7 +128,7 @@ class Mechanism:
         self.is_solved = False
         return False
 
-    def draw(self, ax: plt.Axes, rayon_liaison: float | None) -> plt.Axes:
+    def draw(self, ax: plt.Axes, rayon_liaison: float | None = None) -> plt.Axes:
         rayon_liaison = rayon_liaison or self.rayon_liaison
 
         for i, structure in enumerate(self.structures):
@@ -272,7 +272,7 @@ class Mechanism:
         save_mechanism_json(self, path)
 
     @classmethod
-    def import_json(cls, path: str | Path) -> Mechanism : 
+    def from_json(cls, path: str | Path) -> Mechanism : 
         from .serialization import load_mechanism_json
         return load_mechanism_json(path)
 
