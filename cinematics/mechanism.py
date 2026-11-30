@@ -10,7 +10,7 @@ from pathlib import Path
 from .geometry import Point2D, Structure2D, Segment2D, Bati2D, to_structure2d
 from .joints import Liaison
 from .motors import Motor
-from .constants import Colors, Statut, TOLERANCE
+from .constants import Colors, Statut, TOLERANCE, RAYON_LAISON
 
 
 class Mechanism:
@@ -20,12 +20,18 @@ class Mechanism:
         structures: list[Structure2D | Segment2D],
         liaisons: list[Liaison],
         motors: list[Motor] | None = None,
+        name: str | None = None, 
+        rayon_liaison: float | None = None,
+        tolerance: float | None = None
     ) -> None:
 
         self.bati = bati
         self.structures = [to_structure2d(s) for s in structures]
         self.liaisons = liaisons
         self.motors = motors or []
+        self.name = name or 'mechanism'
+        self.rayon_liaison = rayon_liaison or RAYON_LAISON
+        self.tolerance = tolerance or TOLERANCE
 
         # Identifie tout les points du mecanisme
         all_points = set()
@@ -93,7 +99,9 @@ class Mechanism:
 
         return residus
 
-    def solve(self, tolerance: float = TOLERANCE) -> bool:
+    def solve(self, tolerance: float | None = None) -> bool:
+        tolerance = tolerance or self.tolerance
+
         X = self.X if self.X is not None else self.X0
         sol = optimize.least_squares(self.systeme_constraintes, X, method="lm")
 
@@ -120,8 +128,8 @@ class Mechanism:
         self.is_solved = False
         return False
 
-    def draw(self, ax: plt.Axes) -> plt.Axes:
-
+    def draw(self, ax: plt.Axes, rayon_liaison: float | None) -> plt.Axes:
+        rayon_liaison = rayon_liaison or self.rayon_liaison
 
         for i, structure in enumerate(self.structures):
             structure.draw(ax)
@@ -129,7 +137,7 @@ class Mechanism:
         self.bati.draw(ax)
 
         for liaison in self.liaisons:
-            liaison.draw(ax)
+            liaison.draw(ax, rayon_liaison)
 
         # Affichage de l'alerte si la position n'est pas résolvable
         if not self.is_solved:

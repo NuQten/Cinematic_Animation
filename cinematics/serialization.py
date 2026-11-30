@@ -148,12 +148,15 @@ def mechanism_to_dict(meca: Mechanism) -> dict[str, Any]:
             raise TypeError(f'{motor.__class__.__name__} n\'est pas un moteur')
 
     return {
+        'name': meca.name,
         'points': points_data,
         'segments': segments_data,
         'structures': structures_data,
         'bati': bati_data,
         'liaisons': liaisons_data,
-        'moteurs': motors_data
+        'moteurs': motors_data,
+        'rayon_liaison': meca.rayon_liaison,
+        'tolerance' : meca.tolerance
     }
 
 def mechanism_from_dict(data: dict[str, Any]) -> Mechanism:
@@ -271,10 +274,13 @@ def mechanism_from_dict(data: dict[str, Any]) -> Mechanism:
             raise TypeError(f'{moteur['type']} n\'est pas un moteur')
 
     meca = Mechanism(
-        bati,
-        structures,
-        liaisons,
-        moteurs
+        bati= bati,
+        structures= structures,
+        liaisons= liaisons,
+        motors= moteurs,
+        name= data['name'],
+        rayon_liaison: data['rayon_liaison'],
+        tolerance= data['tolerance']
     )
 
     return meca
