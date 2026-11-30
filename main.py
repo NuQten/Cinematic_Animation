@@ -1,6 +1,12 @@
 import numpy as np
 import matplotlib.pyplot as plt
 from math import pi, radians
+from pathlib import Path
+
+FILE = Path(__file__).absolute()
+DIR = FILE.parent
+PATH_DATA = DIR / 'data'
+
 
 from cinematics.geometry import Point2D, Segment2D, Structure2D
 from cinematics.joints import Bati2D, LiaisonGlissiere2D, LiaisonPivot2D, LiaisonPivotGlissant2D
@@ -9,7 +15,7 @@ from cinematics.motors import MotorRotatif2D
 from cinematics.constants import Colors
 
 
-def exemple_bielle_manivelle() -> None:
+def exemple_bielle_manivelle(save: bool = False) -> None:
     # 1. Définition des points (configuration initiale géométriquement cohérente)
     O = Point2D(0.0, 0.0, name="O")   # Pivot fixe de la manivelle
     A = Point2D(0.0, 2.0, name="A")   # Bout de la manivelle / pied de bielle
@@ -50,9 +56,14 @@ def exemple_bielle_manivelle() -> None:
         bati= bati,
         structures=[manivelle, bielle],
         liaisons=liaisons,
-        motors=motors
+        motors=motors,
+        name='bielle_manivelle',
+        rayon_liaison=0.2
     )
 
+    if save : 
+        path = PATH_DATA / f'{meca.name}.json'
+        meca.to_json(path)
 
     fig, ax = plt.subplots(figsize=(7, 7))
 
@@ -61,7 +72,7 @@ def exemple_bielle_manivelle() -> None:
     plt.show()
 
 
-def exemple_stephenIII(bloc:bool = True, interval:bool = False) -> None:
+def exemple_stephenIII(save: bool = False, bloc:bool = True, interval:bool = False) -> None:
     # 1. Définition des points (configuration initiale géométriquement cohérente)
     O2 = Point2D(0, 0, name="O2")   # Pivot fixe de la manivelle
     O4 = Point2D(90, 0, name="O4")   # Pivot fixe du balancier
@@ -121,8 +132,14 @@ def exemple_stephenIII(bloc:bool = True, interval:bool = False) -> None:
         bati= bati,
         structures=[S1, S2, S3, S4],
         liaisons=liaisons,
-        motors=motors
+        motors=motors,
+        name='stephenIII',
+        rayon_liaison=5
     )
+
+    if save : 
+        path = PATH_DATA / f'{meca.name}.json'
+        meca.to_json(path)
 
 
     fig, ax = plt.subplots(figsize=(7, 7))
@@ -132,9 +149,24 @@ def exemple_stephenIII(bloc:bool = True, interval:bool = False) -> None:
     plt.show()
 
 
+def animate_from_json(path: str | Path, bloc: bool = True) -> None:
+
+    path = Path(path)
+    meca = Mechanism.from_json(path)
+
+    fig, ax = plt.subplots(figsize=(7, 7))
+    
+    anim = meca.animate(ax, bloquage=bloc)
+
+    plt.show()
+    
+
 if __name__ == '__main__' : 
 
-    #exemple_bielle_manivelle()
-    exemple_stephenIII(True, False)
+    #exemple_bielle_manivelle(save=True)
+    #exemple_stephenIII(save=True, bloc=True, interval=True)
+
+    path = PATH_DATA / 'stephenIII.json'
+    animate_from_json(path)
 
 
