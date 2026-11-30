@@ -296,6 +296,7 @@ def mechanism_from_dict(data: dict[str, Any]) -> Mechanism:
 
 def save_mechanism_json(meca: Mechanism, path: str | Path) -> None:
     path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, 'w', encoding="utf-8") as f:
         json.dump(mechanism_to_dict(meca), f, indent=4, ensure_ascii=False)
 
