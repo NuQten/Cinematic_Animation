@@ -141,7 +141,7 @@ def mechanism_to_dict(meca: Mechanism) -> dict[str, Any]:
                     'point1': register_point(motor.point1),
                     'point2': register_point(motor.point2),
                     'course_initial': motor.target_length,
-                    'vitess_lineaire': motor.vitesse,
+                    'vitesse_lineaire': motor.vitesse,
                     'course_min': motor.val_min,
                     'course_max': motor.val_max
                 }
