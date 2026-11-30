@@ -158,7 +158,6 @@ class Segment2D(Droite2D):
         self, 
         point1: Point2D, 
         point2: Point2D, 
-        name: str|None = None, 
         color: Colors = Colors.BLACK
     ) -> None : ...
 
