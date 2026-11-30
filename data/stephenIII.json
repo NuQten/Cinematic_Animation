@@ -1,0 +1,218 @@
+{
+    "name": "stephenIII",
+    "points": [
+        {
+            "id": "pt_0",
+            "name": "O2",
+            "x": 0.0,
+            "y": 0.0
+        },
+        {
+            "id": "pt_1",
+            "name": "O4",
+            "x": 90.0,
+            "y": 0.0
+        },
+        {
+            "id": "pt_2",
+            "name": "O6",
+            "x": 120.0,
+            "y": 0.0
+        },
+        {
+            "id": "pt_3",
+            "name": "G6",
+            "x": 320.0,
+            "y": 150.0
+        },
+        {
+            "id": "pt_4",
+            "name": "A",
+            "x": 0.0,
+            "y": 30.0
+        },
+        {
+            "id": "pt_5",
+            "name": "B",
+            "x": 120.0,
+            "y": 40.0
+        },
+        {
+            "id": "pt_6",
+            "name": "C",
+            "x": 50.0,
+            "y": 120.0
+        },
+        {
+            "id": "pt_7",
+            "name": "D",
+            "x": 160.0,
+            "y": 30.0
+        }
+    ],
+    "segments": [
+        {
+            "id": "seg_0",
+            "point1": "pt_0",
+            "point2": "pt_1",
+            "color": "black"
+        },
+        {
+            "id": "seg_1",
+            "point1": "pt_1",
+            "point2": "pt_2",
+            "color": "black"
+        },
+        {
+            "id": "seg_2",
+            "point1": "pt_2",
+            "point2": "pt_3",
+            "color": "black"
+        },
+        {
+            "id": "seg_3",
+            "point1": "pt_0",
+            "point2": "pt_4",
+            "color": "black"
+        },
+        {
+            "id": "seg_4",
+            "point1": "pt_4",
+            "point2": "pt_5",
+            "color": "black"
+        },
+        {
+            "id": "seg_5",
+            "point1": "pt_1",
+            "point2": "pt_5",
+            "color": "black"
+        },
+        {
+            "id": "seg_6",
+            "point1": "pt_5",
+            "point2": "pt_6",
+            "color": "black"
+        },
+        {
+            "id": "seg_7",
+            "point1": "pt_1",
+            "point2": "pt_6",
+            "color": "black"
+        },
+        {
+            "id": "seg_8",
+            "point1": "pt_6",
+            "point2": "pt_7",
+            "color": "black"
+        }
+    ],
+    "structures": [
+        {
+            "id": "st_0",
+            "name": "bati",
+            "segments": [
+                "seg_0",
+                "seg_1",
+                "seg_2"
+            ],
+            "color": "black"
+        },
+        {
+            "id": "st_1",
+            "name": "S1",
+            "segments": [
+                "seg_3"
+            ],
+            "color": "blue"
+        },
+        {
+            "id": "st_2",
+            "name": "S2",
+            "segments": [
+                "seg_4"
+            ],
+            "color": "green"
+        },
+        {
+            "id": "st_3",
+            "name": "S3",
+            "segments": [
+                "seg_5",
+                "seg_6",
+                "seg_7"
+            ],
+            "color": "red"
+        },
+        {
+            "id": "st_4",
+            "name": "S4",
+            "segments": [
+                "seg_8"
+            ],
+            "color": "purple"
+        }
+    ],
+    "bati": {
+        "bati": "st_0",
+        "point": "pt_1",
+        "orientation": "y",
+        "inverser": false,
+        "color": "black"
+    },
+    "liaisons": [
+        {
+            "type": "LiaisonPivot2D",
+            "structure1": "st_0",
+            "structure2": "st_1",
+            "point1": "pt_0",
+            "point2": "pt_0"
+        },
+        {
+            "type": "LiaisonPivot2D",
+            "structure1": "st_0",
+            "structure2": "st_3",
+            "point1": "pt_1",
+            "point2": "pt_1"
+        },
+        {
+            "type": "LiaisonPivot2D",
+            "structure1": "st_1",
+            "structure2": "st_2",
+            "point1": "pt_4",
+            "point2": "pt_4"
+        },
+        {
+            "type": "LiaisonPivot2D",
+            "structure1": "st_2",
+            "structure2": "st_3",
+            "point1": "pt_5",
+            "point2": "pt_5"
+        },
+        {
+            "type": "LiaisonPivot2D",
+            "structure1": "st_3",
+            "structure2": "st_4",
+            "point1": "pt_6",
+            "point2": "pt_6"
+        },
+        {
+            "type": "LiaisonPivotGlissant2D",
+            "structure_rail": "st_0",
+            "structure_mobile": "st_4",
+            "segment_directeur": "seg_2",
+            "point_coulissant": "pt_7"
+        }
+    ],
+    "moteurs": [
+        {
+            "type": "MotorRotatif2D",
+            "segment": "seg_3",
+            "angle_initial": 1.5707963267948966,
+            "vitesse_angulaire": -0.7853981633974483,
+            "angle_min": 0.7504915783575618,
+            "angle_max": 1.7278759594743862
+        }
+    ],
+    "rayon_liaison": 5,
+    "tolerance": 1e-10
+}

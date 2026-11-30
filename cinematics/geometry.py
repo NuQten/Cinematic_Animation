@@ -158,7 +158,6 @@ class Segment2D(Droite2D):
         self, 
         point1: Point2D, 
         point2: Point2D, 
-        name: str|None = None, 
         color: Colors = Colors.BLACK
     ) -> None : ...
 
@@ -168,7 +167,6 @@ class Segment2D(Droite2D):
         point: Point2D, 
         vecteur_directeur: np.ndarray | list[int,int], 
         longeur: float, 
-        name: str|None, 
         color: Colors = Colors.BLACK
     ) -> None : ...
 
@@ -178,7 +176,6 @@ class Segment2D(Droite2D):
         point: Point2D, 
         angle: float, 
         longeur: float, 
-        name: str|None = None, 
         color: Colors = Colors.BLACK
     ) -> None : ...
 
@@ -186,7 +183,6 @@ class Segment2D(Droite2D):
             self,
             point1: Point2D, 
             *args, 
-            name: str|None = None, 
             color: Colors = Colors.BLACK
     ) -> None:
 
@@ -215,7 +211,7 @@ class Segment2D(Droite2D):
 
         n1 = point1.name or "?"
         n2 = point2.name or "?"
-        self.name = name or f"[{n1} {n2}]"
+        self.name = f"[{n1} {n2}]"
         self.color = color
 
     @property
@@ -455,7 +451,8 @@ class Bati2D:
         bati: Structure2D | Segment2D,
         point: Point2D | None = None,
         axe: Literal["x", "y"] = "x",
-        inverser: bool = False
+        inverser: bool = False,
+        color: Colors = Colors.BLACK
     ) -> None: ...
 
     @overload
@@ -464,7 +461,8 @@ class Bati2D:
         bati: Structure2D | Segment2D, 
         point: Point2D | None = None, 
         angle: float = 0.0,
-        inverser: bool = False
+        inverser: bool = False,
+        color: Colors = Colors.BLACK
     ) -> None: ...
 
     def __init__(
@@ -472,7 +470,8 @@ class Bati2D:
         bati: Structure2D | Segment2D,
         point: Point2D | None = None,
         orientation: Literal["x", "y"] | float = "x",
-        inverser: bool = False
+        inverser: bool = False,
+        color: Colors = Colors.BLACK
     ):
 
         bati = to_structure2d(bati)
@@ -527,6 +526,9 @@ class Bati2D:
         self.point_jonction = point
         self.point_ext2 = sol_point2
 
+        self.color = color
+        self.orientation = orientation
+        self.inverser = inverser 
         self._init_points = [point.array for point in self.bati.points]
 
     def equations(self) -> list[float]:
@@ -539,13 +541,11 @@ class Bati2D:
     def draw(
         self, 
         ax: plt.Axes, 
-        longeur: float = RAYON_LAISON, 
-        inverser: bool = False
     ) -> plt.Axes:
 
-        self.bati.draw(ax, self.bati.color)
+        self.bati.draw(ax, self.color)
 
-        self.jonction_bati.draw(ax, self.bati.color)
+        self.jonction_bati.draw(ax, self.color)
 
         return ax
 

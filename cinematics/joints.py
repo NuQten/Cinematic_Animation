@@ -58,7 +58,7 @@ class Liaison(ABC):
         """Retourne les contraintes scalaires de la liaison (doivent valoir 0.0)"""
 
     @abstractmethod
-    def draw(self, ax: plt.Axes) -> plt.Axes: ...
+    def draw(self, ax: plt.Axes, rayon_liaison: float|None) -> plt.Axes: ...
 
 
 class LiaisonPivot2D(Liaison):
@@ -104,7 +104,9 @@ class LiaisonPivot2D(Liaison):
     def equations(self) -> list[float]:
         return [self.point1.x - self.point2.x, self.point1.y - self.point2.y]
 
-    def draw(self, ax: plt.Axes, rayon: float = RAYON_LAISON) -> plt.Axes:
+    def draw(self, ax: plt.Axes, rayon_liaison: float = RAYON_LAISON) -> plt.Axes:
+
+        rayon = rayon_liaison
 
         color1 = self.structure1.color
         color2 = self.structure2.color
@@ -254,9 +256,11 @@ class LiaisonGlissiere2D(Liaison):
     def draw(
         self,
         ax: plt.Axes,
-        longeur: float = 4 * RAYON_LAISON,
-        largeur: float = 2 * RAYON_LAISON,
+        rayon_liaison: float = RAYON_LAISON
     ) -> plt.Axes:
+
+        longeur = 4*rayon_liaison
+        largeur = 2*rayon_liaison
 
         centre = self.centre
         angle_x_rad = self.angle_from_ux
@@ -332,10 +336,12 @@ class LiaisonPivotGlissant2D(LiaisonGlissiere2D):
     def draw(
         self,
         ax: plt.Axes,
-        longeur: float = 4 * RAYON_LAISON,
-        largeur: float = 2 * RAYON_LAISON,
-        rayon: float = RAYON_LAISON,
+        rayon_liaison: float = RAYON_LAISON
     ) -> plt.Axes:
+
+        longeur = 4*rayon_liaison
+        largeur = 2*rayon_liaison
+        rayon = rayon_liaison
 
         centre = self.centre
         angle_x_rad = self.angle_from_ux
@@ -498,7 +504,9 @@ class LiaisonEncastrement2D(Liaison):
             rotation,
         ]
 
-    def draw(self, ax: plt.Axes, largeur: float = 2 * RAYON_LAISON) -> plt.Axes:
+    def draw(self, ax: plt.Axes, rayon_liaison: float = RAYON_LAISON) -> plt.Axes:
+
+        largeur = 2*rayon_liaison
 
         centre = self.centre
         bas_gauche = (centre.x - largeur / 2, centre.y - largeur / 2)
