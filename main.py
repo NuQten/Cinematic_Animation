@@ -195,5 +195,5 @@ if __name__ == "__main__":
     # exemple_bielle_manivelle(save=True)
     # exemple_stephenIII(save=True, bloc=True, interval=True)
     #animate_from_json(path, bloc= True)
-    exemple_show_kinematics_trajectory
+    exemple_show_kinematics_trajectory()
     
