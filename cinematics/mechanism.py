@@ -4,6 +4,7 @@ import matplotlib.pyplot as plt
 from matplotlib.animation import FuncAnimation
 from scipy import optimize
 from collections.abc import Callable, Sequence
+from pathlib import Path
 
 
 from .geometry import Point2D, Structure2D, Segment2D, Bati2D, to_structure2d
@@ -257,6 +258,15 @@ class Mechanism:
             interval = int(dt * 1000),
             repeat= repeat
         )
+
+    def to_json(self, path: str | Path) -> None : 
+        from .serialization import save_mechanism_json
+        save_mechanism_json(self, path)
+
+    @classmethod
+    def import_json(cls, path: str | Path) -> Mechanism : 
+        from .serialization import load_mechanism_json
+        return load_mechanism_json(path)
 
 
 if __name__ == "__main__":
