@@ -141,7 +141,7 @@ def mechanism_to_dict(meca: Mechanism) -> dict[str, Any]:
                     'point1': register_point(motor.point1),
                     'point2': register_point(motor.point2),
                     'course_initial': motor.target_length,
-                    'vitess_lineaire': motor.vitesse,
+                    'vitesse_lineaire': motor.vitesse,
                     'course_min': motor.val_min,
                     'course_max': motor.val_max
                 }
@@ -296,6 +296,7 @@ def mechanism_from_dict(data: dict[str, Any]) -> Mechanism:
 
 def save_mechanism_json(meca: Mechanism, path: str | Path) -> None:
     path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, 'w', encoding="utf-8") as f:
         json.dump(mechanism_to_dict(meca), f, indent=4, ensure_ascii=False)
 

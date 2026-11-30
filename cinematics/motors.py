@@ -51,6 +51,12 @@ class Motor(ABC):
     @abstractmethod
     def equations(self) -> list[float]: ...
 
+    @abstractmethod
+    def dt_equations(self) -> list[float]: ...
+    
+    @abstractmethod
+    def d2t_equations(self) -> list[float]: ...
+
 
 class MotorRotatif2D(Motor): 
 
@@ -85,6 +91,12 @@ class MotorRotatif2D(Motor):
 
         return [d_theta]
 
+    def dt_equations(self) -> list[float]:
+        return[-self.vitesse]
+
+    def d2t_equations(self) -> list[float]:
+        return [0.0]
+
 
 class MotorLinear2D(Motor):
 
@@ -117,3 +129,8 @@ class MotorLinear2D(Motor):
         dy = self.point2.y - self.point1.y
         return [(dx**2 + dy**2) - self.target_length**2]
 
+    def dt_equations(self) -> list[float]:
+        return [-2.0 * self.target_length * self.vitesse]
+
+    def d2t_equations(self) -> list[float]:
+        return [-2.0 * self.vitesse**2]

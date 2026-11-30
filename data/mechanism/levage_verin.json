@@ -1,0 +1,171 @@
+{
+    "name": "Levage_Verin",
+    "points": [
+        {
+            "id": "pt_0",
+            "name": "Pv",
+            "x": 0.0,
+            "y": -4.0
+        },
+        {
+            "id": "pt_1",
+            "name": "O",
+            "x": 0.0,
+            "y": 0.0
+        },
+        {
+            "id": "pt_2",
+            "name": "Gr",
+            "x": 12.0,
+            "y": 0.0
+        },
+        {
+            "id": "pt_3",
+            "name": "M",
+            "x": 1.2500000000000002,
+            "y": 2.1650635094610964
+        },
+        {
+            "id": "pt_4",
+            "name": "A",
+            "x": 2.5000000000000004,
+            "y": 4.330127018922193
+        },
+        {
+            "id": "pt_5",
+            "name": "B",
+            "x": 6.653311931459038,
+            "y": 0.0
+        },
+        {
+            "id": "pt_6",
+            "name": "C",
+            "x": 2.5000000000000004,
+            "y": 6.830127018922193
+        }
+    ],
+    "segments": [
+        {
+            "id": "seg_0",
+            "point1": "pt_0",
+            "point2": "pt_1",
+            "color": "black"
+        },
+        {
+            "id": "seg_1",
+            "point1": "pt_1",
+            "point2": "pt_2",
+            "color": "black"
+        },
+        {
+            "id": "seg_2",
+            "point1": "pt_1",
+            "point2": "pt_3",
+            "color": "blue"
+        },
+        {
+            "id": "seg_3",
+            "point1": "pt_3",
+            "point2": "pt_4",
+            "color": "blue"
+        },
+        {
+            "id": "seg_4",
+            "point1": "pt_4",
+            "point2": "pt_5",
+            "color": "red"
+        },
+        {
+            "id": "seg_5",
+            "point1": "pt_4",
+            "point2": "pt_6",
+            "color": "purple"
+        }
+    ],
+    "structures": [
+        {
+            "id": "st_0",
+            "name": "Bati",
+            "segments": [
+                "seg_0",
+                "seg_1"
+            ],
+            "color": "black"
+        },
+        {
+            "id": "st_1",
+            "name": "Levier",
+            "segments": [
+                "seg_2",
+                "seg_3"
+            ],
+            "color": "blue"
+        },
+        {
+            "id": "st_2",
+            "name": "Bielle",
+            "segments": [
+                "seg_4"
+            ],
+            "color": "red"
+        },
+        {
+            "id": "st_3",
+            "name": "Capteur",
+            "segments": [
+                "seg_5"
+            ],
+            "color": "purple"
+        }
+    ],
+    "bati": {
+        "bati": "st_0",
+        "point": "pt_0",
+        "orientation": 0.0,
+        "inverser": false,
+        "color": "black"
+    },
+    "liaisons": [
+        {
+            "type": "LiaisonPivot2D",
+            "structure1": "st_0",
+            "structure2": "st_1",
+            "point1": "pt_1",
+            "point2": "pt_1"
+        },
+        {
+            "type": "LiaisonPivot2D",
+            "structure1": "st_1",
+            "structure2": "st_2",
+            "point1": "pt_4",
+            "point2": "pt_4"
+        },
+        {
+            "type": "LiaisonPivotGlissant2D",
+            "structure_rail": "st_0",
+            "structure_mobile": "st_2",
+            "segment_directeur": "seg_1",
+            "point_coulissant": "pt_5"
+        },
+        {
+            "type": "LiaisonEncastrement2D",
+            "structure1": "st_1",
+            "structure2": "st_3",
+            "point1": "pt_4",
+            "point2": "pt_4"
+        }
+    ],
+    "moteurs": [
+        {
+            "type": "MotorLinear2D",
+            "point1": "pt_0",
+            "point2": "pt_3",
+            "course_initial": 6.290509365360548,
+            "vitesse_lineaire": 1.5,
+            "course_min": 5.090509365360548,
+            "course_max": 8.090509365360548
+        }
+    ],
+    "rayon_liaison": 0.35,
+    "tolerance": 1e-10
+}

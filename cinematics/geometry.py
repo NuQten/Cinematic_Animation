@@ -25,38 +25,35 @@ class Point2D:
 
     def __init__(self, *args, name: str | None = None) -> None:
 
-        self.name = name
-
         # Default : Point2D() -> (0, 0)
         if len(args) == 0:
-            self.x, self.y = 0.0, 0.0
-
+            x, y = 0.0, 0.0
         # 1 Arg : Point2D(array)
         elif len(args) == 1:
-            self.x = float(args[0][0])
-            self.y = float(args[0][1])
-
+            x = float(args[0][0])
+            y = float(args[0][1])
         # 2 Args :
         elif len(args) == 2:
             # Point2D(x, y)
             if isinstance(args[0], (float, int, np.number)):
-                self.x = args[0]
-                self.y = args[1]
-
+                x = args[0]
+                y = args[1]
             # Point2D(array, name)
             else:
-                self.x = args[0][0]
-                self.y = args[0][1]
-                self.name = args[1]
-
+                x = args[0][0]
+                y = args[0][1]
+                name = args[1]
         # 3 Args : Point2D(x, y, name)
         elif len(args) == 3:
-            self.x = args[0]
-            self.y = args[1]
-            self.name = args[2]
-
+            x = args[0]
+            y = args[1]
+            name = args[2]
         else:
             raise TypeError("Arguments invalide pour initialiser un Point2D")
+
+        self.name: str | None = name
+        self.x: float = x
+        self.y: float = y
 
     @property
     def distance_from_origin(self) -> float:
@@ -192,13 +189,14 @@ class Segment2D(Droite2D):
         # 2 Arguments : (point, angle, longeur)
         elif len(args) == 2 and isinstance(args[0], float):
             angle = args[0]
-            longeur = args[0]
+            longeur = args[1]
             u = np.array([cos(angle), sin(angle)])
             point2 = Point2D(point1.array + u*longeur)
         # 2 Arguments : (point, vecteur_directeur, longeur)
-        elif len(args) == 2 and isinstance(args[0], (np.ndarray, list[int, int])):
-            u = args[0]
-            longeur = args[0]
+        elif len(args) == 2 and isinstance(args[0], (np.ndarray, list)):
+            u = np.array(args[0]) 
+            u = u / (u[0]**2 + u[1]**2)**0.5
+            longeur = args[1]
             point2 = Point2D(point1.array + u*longeur)
         else : 
             raise TypeError('Les paramètres renseigner ne sont pas correcte')
@@ -436,7 +434,7 @@ class Structure2D:
                 self.points_set = self.points_set.union(pt_set)
                 self.points = list(self.points_set)
 
-                self.segments_set = self.segments_set.add(segment)
+                self.segments_set.add(segment)
                 self.segments = list(self.segments_set)
             else :
                 raise JonctionError('Au moins un point doit être commun entre le segment et le bati')
