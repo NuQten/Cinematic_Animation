@@ -822,7 +822,7 @@ class Mechanism:
 
     ### Gestion des exports de trajectoires et des valeur kinematiques ###
 
-    def simulation_to_csv(
+    def simulate_to_csv(
         self,
         path: str | Path,
         points: list[Point2D] | bool = True,
