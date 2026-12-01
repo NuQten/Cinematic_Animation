@@ -1,7 +1,7 @@
 import math
 from abc import ABC, abstractmethod
 from math import atan2, cos, isclose, pi, sin, degrees
-from typing import Literal, overload
+from typing import Literal, overload, ClassVar
 
 import numpy as np
 import matplotlib.pyplot as plt
@@ -22,6 +22,9 @@ from .geometry import (
 
 
 class Liaison(ABC):
+
+    STATE_KEYS: ClassVar[list[str]]
+
     def __init__(
         self,
         structure1: Structure2D | Segment2D,
@@ -64,6 +67,9 @@ class Liaison(ABC):
     def get_state(self) -> dict[str, float | np.ndarray]: ...
 
 class LiaisonPivot2D(Liaison):
+
+    STATE_KEYS: ClassVar[list[str]] = ['centre', 'angle']
+
     def __init__(
         self,
         structure1: Bati2D | Structure2D | Segment2D,
@@ -172,11 +178,14 @@ class LiaisonPivot2D(Liaison):
 
     def get_state(self) -> dict[str, np.ndarray | float]:
         return {
-            'centre': self.centre,
-            'angle_rad': self.angle_relatif
+            'centre': self.centre.array,
+            'angle': self.angle_relatif
         }
 
 class LiaisonGlissiere2D(Liaison):
+
+    STATE_KEYS: ClassVar[list[str]] = ['centre', 'course']
+
     def __init__(
         self,
         structure_rail: Structure2D | Segment2D,
@@ -341,12 +350,15 @@ class LiaisonGlissiere2D(Liaison):
 
     def get_state(self) -> dict[str, np.ndarray, float]:
         return {
-            'centre': self.centre,
+            'centre': self.centre.array,
             'course': self.course_relative
         }
 
 
 class LiaisonPivotGlissant2D(LiaisonGlissiere2D):
+
+    STATE_KEYS: ClassVar[list[str]] = ['centre', 'angle', 'course']
+
     def __init__(
         self,
         structure_rail: Bati2D | Structure2D | Segment2D,
@@ -492,12 +504,15 @@ class LiaisonPivotGlissant2D(LiaisonGlissiere2D):
 
     def get_state(self) -> dict[str, np.ndarray | float]:
         return {
-            'centre': self.centre,
+            'centre': self.centre.array,
             'angle': self.angle_relatif,
             'course': self.course_relative
         }
 
 class LiaisonEncastrement2D(Liaison):
+
+    STATE_KEYS: ClassVar[list[str]] = ['centre']
+
     def __init__(
         self,
         structure1: Bati2D | Structure2D | Segment2D,
@@ -585,7 +600,7 @@ class LiaisonEncastrement2D(Liaison):
 
     def get_state(self) -> dict[str, np.ndarray]:
         return {
-            'centre': self.centre
+            'centre': self.centre.array
         }
 
 # TODO : Créer liaison ponctuelle si utile (à voir)
