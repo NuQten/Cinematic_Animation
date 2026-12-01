@@ -1,8 +1,13 @@
 from abc import ABC, abstractmethod
 from math import atan2, pi
-from .geometry import Point2D, Segment2D, Structure2D, to_structure2d, det_2_vector2d
+from typing import Any, ClassVar
+
+from .geometry import Point2D, Segment2D, Structure2D, det_2_vector2d, to_structure2d
+
 
 class Motor(ABC):
+
+    STATE_KEYS: ClassVar[list[str]]
 
     def __init__(
             self, 
@@ -57,8 +62,12 @@ class Motor(ABC):
     @abstractmethod
     def d2t_equations(self) -> list[float]: ...
 
+    @abstractmethod
+    def get_state(self) -> dict[str, Any]: ...
 
 class MotorRotatif2D(Motor): 
+
+    STATE_KEYS: ClassVar[list[str]] = ['target_angle', 'actual_angle', 'vitesse']
 
     def __init__(
             self, 
@@ -82,12 +91,11 @@ class MotorRotatif2D(Motor):
     def target_angle(self) -> float:
         return self.target_value
 
-
     def equations(self) -> list[float]:
         u = self.segment.vector_director
-        actuel_angle = atan2(u[1], u[0])
+        actual_angle = atan2(u[1], u[0])
 
-        d_theta = (actuel_angle - self.target_angle + pi)%(2*pi) - pi
+        d_theta = (actual_angle - self.target_angle + pi)%(2*pi) - pi
 
         return [d_theta]
 
@@ -97,8 +105,19 @@ class MotorRotatif2D(Motor):
     def d2t_equations(self) -> list[float]:
         return [0.0]
 
+    def get_state(self) -> dict[str, float]:
+        u = self.segment.vector_director
+        actual_angle = atan2(u[1], u[0])
+        return {
+            'target_angle': self.target_angle,
+            'actual_angle': actual_angle,
+            'vitesse': self.vitesse
+        }
+
 
 class MotorLinear2D(Motor):
+
+    STATE_KEYS: ClassVar[list[str]] = ['target_length', 'actual_length', 'vitesse']
 
     def __init__(
             self, 
@@ -134,3 +153,11 @@ class MotorLinear2D(Motor):
 
     def d2t_equations(self) -> list[float]:
         return [-2.0 * self.vitesse**2]
+
+    def get_state(self) -> dict[str, float]:
+        actual_length = self.point1.distance(self.point2)
+        return {
+            'target_length': self.target_length,
+            'actual_length': actual_length,
+            'vitesse': self.vitesse
+        }

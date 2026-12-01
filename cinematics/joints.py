@@ -1,7 +1,7 @@
 import math
 from abc import ABC, abstractmethod
 from math import atan2, cos, isclose, pi, sin, degrees
-from typing import Literal, overload
+from typing import Literal, overload, ClassVar
 
 import numpy as np
 import matplotlib.pyplot as plt
@@ -22,6 +22,9 @@ from .geometry import (
 
 
 class Liaison(ABC):
+
+    STATE_KEYS: ClassVar[list[str]]
+
     def __init__(
         self,
         structure1: Structure2D | Segment2D,
@@ -60,8 +63,13 @@ class Liaison(ABC):
     @abstractmethod
     def draw(self, ax: plt.Axes, rayon_liaison: float|None) -> plt.Axes: ...
 
+    @abstractmethod
+    def get_state(self) -> dict[str, float | np.ndarray]: ...
 
 class LiaisonPivot2D(Liaison):
+
+    STATE_KEYS: ClassVar[list[str]] = ['centre', 'angle']
+
     def __init__(
         self,
         structure1: Bati2D | Structure2D | Segment2D,
@@ -97,9 +105,23 @@ class LiaisonPivot2D(Liaison):
         self.point1 = p1
         self.point2 = p2
 
+        u1 = self.structure1.segments[0].vector_director
+        u2 = self.structure2.segments[0].vector_director
+        self._angle_init = atan2(det_2_vector2d(u1, u2), float(u1 @ u2))
+
+
     @property
     def centre(self) -> Point2D:
         return self.point1
+
+    @property
+    def angle_relatif(self) -> float:
+        u1 = self.structure1.segments[0].vector_director
+        u2 = self.structure2.segments[0].vector_director
+        angle_now = atan2(det_2_vector2d(u1, u2), float(u1 @ u2))
+        angle_relatif = (angle_now - self._angle_init + pi)%(2*pi) - pi
+
+        return angle_relatif
 
     def equations(self) -> list[float]:
         return [self.point1.x - self.point2.x, self.point1.y - self.point2.y]
@@ -154,8 +176,16 @@ class LiaisonPivot2D(Liaison):
 
         return ax
 
+    def get_state(self) -> dict[str, np.ndarray | float]:
+        return {
+            'centre': self.centre.array,
+            'angle': self.angle_relatif
+        }
 
 class LiaisonGlissiere2D(Liaison):
+
+    STATE_KEYS: ClassVar[list[str]] = ['centre', 'course']
+
     def __init__(
         self,
         structure_rail: Structure2D | Segment2D,
@@ -201,6 +231,7 @@ class LiaisonGlissiere2D(Liaison):
 
         self.segment_directeur = segment_directeur
         self.point_coulissant = point_coulissant
+        self._init_coo_point_coulissant = point_coulissant.array
 
         # Initial value
         self._ref_segment_mobile = self.structure2.segments[0]
@@ -230,6 +261,21 @@ class LiaisonGlissiere2D(Liaison):
     def centre(self) -> Point2D:
         """Point central représentant la liaison glissière"""
         return self.point_coulissant
+
+    @property
+    def course_relative(self) -> float: 
+        pt = self.point_coulissant
+        dx = pt.x - self._init_coo_point_coulissant[0]
+        dy = pt.y - self._init_coo_point_coulissant[1]
+        course = (dx**2 + dy**2)**0.5
+        du = np.array([dx, dy])
+        u = self.vector_director 
+        if du @ u == 0 : 
+            return 0.0
+        elif du @ u > 0 :
+            return course
+        else : 
+            return -course
 
     def __str__(self):
         return f"Liaison glissiere entre {self.structure1} et {self.structure2} avec le rail {self.segment_directeur} et le point coulissant {self.point_coulissant}"
@@ -302,8 +348,17 @@ class LiaisonGlissiere2D(Liaison):
 
         return ax
 
+    def get_state(self) -> dict[str, np.ndarray, float]:
+        return {
+            'centre': self.centre.array,
+            'course': self.course_relative
+        }
+
 
 class LiaisonPivotGlissant2D(LiaisonGlissiere2D):
+
+    STATE_KEYS: ClassVar[list[str]] = ['centre', 'angle', 'course']
+
     def __init__(
         self,
         structure_rail: Bati2D | Structure2D | Segment2D,
@@ -323,6 +378,20 @@ class LiaisonPivotGlissant2D(LiaisonGlissiere2D):
                 [0, 1],  # Tz, Rz
             ]
         )
+
+        u1 = self.structure1.segments[0].vector_director
+        u2 = self.structure2.segments[0].vector_director
+        self._angle_init = atan2(det_2_vector2d(u1, u2), float(u1 @ u2))
+
+
+    @property
+    def angle_relatif(self) -> float:
+        u1 = self.structure1.segments[0].vector_director
+        u2 = self.structure2.segments[0].vector_director
+        angle_now = atan2(det_2_vector2d(u1, u2), float(u1 @ u2))
+        angle_relatif = (angle_now - self._angle_init + pi)%(2*pi) - pi
+
+        return angle_relatif
 
     def equations(self) -> list[float]:
 
@@ -433,8 +502,17 @@ class LiaisonPivotGlissant2D(LiaisonGlissiere2D):
 
         return ax
 
+    def get_state(self) -> dict[str, np.ndarray | float]:
+        return {
+            'centre': self.centre.array,
+            'angle': self.angle_relatif,
+            'course': self.course_relative
+        }
 
 class LiaisonEncastrement2D(Liaison):
+
+    STATE_KEYS: ClassVar[list[str]] = ['centre']
+
     def __init__(
         self,
         structure1: Bati2D | Structure2D | Segment2D,
@@ -520,7 +598,10 @@ class LiaisonEncastrement2D(Liaison):
 
         ax.add_patch(carre)
 
-
+    def get_state(self) -> dict[str, np.ndarray]:
+        return {
+            'centre': self.centre.array
+        }
 
 # TODO : Créer liaison ponctuelle si utile (à voir)
 class LiaisonPonctuelle2D(Liaison):
