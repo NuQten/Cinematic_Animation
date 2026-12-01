@@ -119,6 +119,8 @@ class Mechanism:
             'pos': {id(Point2D): [(x, y), ...]},   # dict[int, Sequence[float]]
             'vel': {id(Point2D): [(vx, vy), ...]}, # dict[int, Sequence[float]]
             'acc': {id(Point2D): [(ax, ay), ...]}, # dict[int, Sequence[float]]
+            "liaisons": {id(Liaison): []},
+            "moteurs": {id(Motor): []}
         }"""
 
         self._init_history()
@@ -156,6 +158,8 @@ class Mechanism:
             "pos": {id(p): [] for p in self.points},
             "vel": {id(p): [] for p in self.points},
             "acc": {id(p): [] for p in self.points},
+            "liaisons": {id(l): [] for l in self.liaisons},
+            "moteurs": {id(m): [] for m in self.motors}
         }
 
     def _record_step(self, t: float) -> None:
@@ -173,6 +177,13 @@ class Mechanism:
             self._history["pos"][pid].append(p.array.copy())
             self._history["vel"][pid].append(self.get_velocity(p))
             self._history["acc"][pid].append(self.get_acceleration(p))
+
+        for l in self.liaisons : 
+            l_id = id(l)
+
+
+        for m in self.motors : ...
+
 
     ### Gestion du mécanisme ###
 

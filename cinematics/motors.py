@@ -1,6 +1,9 @@
 from abc import ABC, abstractmethod
 from math import atan2, pi
-from .geometry import Point2D, Segment2D, Structure2D, to_structure2d, det_2_vector2d
+from typing import Any
+
+from .geometry import Point2D, Segment2D, Structure2D, det_2_vector2d, to_structure2d
+
 
 class Motor(ABC):
 
@@ -57,6 +60,8 @@ class Motor(ABC):
     @abstractmethod
     def d2t_equations(self) -> list[float]: ...
 
+    @abstractmethod
+    def get_state(self) -> dict[str, Any]: ...
 
 class MotorRotatif2D(Motor): 
 
@@ -82,7 +87,6 @@ class MotorRotatif2D(Motor):
     def target_angle(self) -> float:
         return self.target_value
 
-
     def equations(self) -> list[float]:
         u = self.segment.vector_director
         actuel_angle = atan2(u[1], u[0])
@@ -96,6 +100,15 @@ class MotorRotatif2D(Motor):
 
     def d2t_equations(self) -> list[float]:
         return [0.0]
+
+    def get_state(self) -> dict[str, float]:
+        u = self.segment.vector_director
+        actuel_angle = atan2(u[1], u[0])
+        return {
+            'target_angle': self.target_angle,
+            'actuel_angle': actuel_angle,
+            'vitesse': self.vitesse
+        }
 
 
 class MotorLinear2D(Motor):
@@ -134,3 +147,11 @@ class MotorLinear2D(Motor):
 
     def d2t_equations(self) -> list[float]:
         return [-2.0 * self.vitesse**2]
+
+    def get_state(self) -> dict[str, float]:
+        actuel_length = self.point1.distance(self.point2)
+        return {
+            'target_length': self.target_length,
+            'actuel_length': actuel_length,
+            'vitesse': self.vitesse
+        }
