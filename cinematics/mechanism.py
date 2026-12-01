@@ -9,6 +9,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.animation import FuncAnimation
 from scipy import optimize
+from tqdm import tqdm
 
 from .constants import RAYON_LAISON, TOLERANCE, Colors, Statut
 from .geometry import Bati2D, Point2D, Segment2D, Structure2D, to_structure2d
@@ -336,7 +337,14 @@ class Mechanism:
                 motor.target_value = target_0
                 motor.vitesse = vit_0
 
-        for step in range(frames):
+        # Barre de chargement
+        steps_iter = tqdm(
+            range(frames),
+            desc=f"Simulation ({self.name})",
+            unit="step",
+        )
+
+        for step in steps_iter:
             self._step_simulate(step, dt)
 
         self._is_simulated = True
@@ -476,13 +484,13 @@ class Mechanism:
             ref_dt, ref_frames, ref_bloquage = 0.05, 200, True
 
         # 2. Applique les surcharges explicites de animate() (test strict avec `is not None`)
-        dt_eff = ref_dt if dt is None else dt
-        frames_eff = ref_frames if frames is None else frames
-        bloquage_eff = ref_bloquage if bloquage is None else bloquage
+        dt = ref_dt if dt is None else dt
+        frames = ref_frames if frames is None else frames
+        bloquage = ref_bloquage if bloquage is None else bloquage
 
         # 3. Simule si aucune simulation n'existe ou si un paramètre a changé
-        if not self._is_simulated or (dt_eff, frames_eff, bloquage_eff) != self._simulate_params:
-            self.simulate(dt=dt_eff, frames=frames_eff, bloquage=bloquage_eff)
+        if not self._is_simulated or (dt, frames, bloquage) != self._simulate_params:
+            self.simulate(dt=dt, frames=frames, bloquage=bloquage)
 
         total_frames = len(self._history["t"])
 
