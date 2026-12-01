@@ -199,19 +199,21 @@ def exemple_export_csv():
 
     meca = Mechanism.from_json(PATH_STEPHEN_III)
 
-    _, ax = plt.subplots(figsize=(7, 7))
+    path1 = PATH_CSV_EXPORT / "stephenson_cinematique_test.csv"
+    path2 = PATH_CSV_EXPORT / "coulisseau_D_test.csv"
 
-    anim = meca.animate(ax)
-
-    plt.show()
-
+    meca.simulate()
     # 1. Exporter tous les points mobiles dans un CSV
-    meca.simulation_to_csv("exports/stephenson_cinematique.csv")
+    meca.simulate_to_csv(path1)
 
     # 2. Ou exporter uniquement une sélection de points (ex. C et D) avec séparateur virgule
-    meca.simulation_to_csv(
-        "exports/coulisseau_D.csv",
-        [meca.point_from_name['C'], meca.point_from_name['D']], 
+    meca.simulate_to_csv(
+        path2,
+        points=[meca.point_from_name['C'], meca.point_from_name['D']], 
+        liaisons= False,
+        motors= False,
+        value_kinematics= "all",
+        value_composante= "all",
         delimiter=",")
 
 def exemple_with_simulate():
@@ -231,6 +233,6 @@ if __name__ == "__main__":
     # exemple_stephenIII(save=True, bloc=True, interval=True)
     #animate_from_json(path, bloc= True)
     #exemple_show_kinematics_trajectory()
-    #exemple_export_csv()
-    exemple_with_simulate()
+    exemple_export_csv()
+    #exemple_with_simulate()
     
