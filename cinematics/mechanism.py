@@ -107,7 +107,7 @@ class Mechanism:
 
         # Dictionnaire stockant les valeurs cinématiques des points mobiles
         self._history: dict[
-            str, list[float | str] | list[np.ndarray] | dict[int, list[float]]
+            str, list[float | str | np.ndarray] | dict[int, list[float]]
         ]
         """{
             't': [],                               # list[float]
@@ -116,6 +116,7 @@ class Mechanism:
             "X_dot": [],                           # list[np.ndarray]
             "X_ddot": [],                          # list[np.ndarray]
             "motor_targets": [],                   # list[np.ndarray]
+            "motor_vitesses": [],                  # list[np.ndarray]
             'pos': {id(Point2D): [(x, y), ...]},   # dict[int, Sequence[float]]
             'vel': {id(Point2D): [(vx, vy), ...]}, # dict[int, Sequence[float]]
             'acc': {id(Point2D): [(ax, ay), ...]}, # dict[int, Sequence[float]]
@@ -147,7 +148,7 @@ class Mechanism:
     def _init_history(self) -> None:
         """Réinitialise le stockage des données cinématiques."""
         self._history: dict[
-            str, list[float | str] | list[np.ndarray] | dict[int, Sequence[float]]
+            str, list[float | str | np.ndarray] | dict[int, list[float]]
         ] = {
             "t": [],
             "solved": [],
@@ -155,6 +156,7 @@ class Mechanism:
             "X_dot": [],
             "X_ddot": [],
             "motor_targets": [],
+            "motor_vitesses": [],
             "pos": {id(p): [] for p in self.points},
             "vel": {id(p): [] for p in self.points},
             "acc": {id(p): [] for p in self.points},
@@ -172,17 +174,20 @@ class Mechanism:
         self._history["X_dot"].append(self.X_dot.copy())
         self._history["X_ddot"].append(self.X_ddot.copy())
         self._history["motor_targets"].append([m.target_value for m in self.motors])
+        self._history["motor_vitesse"].append([m.vitesse for m in self.motors])
         for p in self.points:
-            pid = id(p)
-            self._history["pos"][pid].append(p.array.copy())
-            self._history["vel"][pid].append(self.get_velocity(p))
-            self._history["acc"][pid].append(self.get_acceleration(p))
+            p_id = id(p)
+            self._history["pos"][p_id].append(p.array.copy())
+            self._history["vel"][p_id].append(self.get_velocity(p))
+            self._history["acc"][p_id].append(self.get_acceleration(p))
 
         for l in self.liaisons : 
             l_id = id(l)
-
-
-        for m in self.motors : ...
+            self._history["liaisons"][l_id].append(l.get_state())
+        
+        for m in self.motors : 
+            m_id = id(m)
+            self._history["motors"][m_id].append(m.get_state())
 
 
     ### Gestion du mécanisme ###
