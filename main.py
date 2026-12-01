@@ -214,11 +214,23 @@ def exemple_export_csv():
         [meca.point_from_name['C'], meca.point_from_name['D']], 
         delimiter=",")
 
+def exemple_with_simulate():
+
+    meca = Mechanism.from_json(PATH_STEPHEN_III) 
+
+    meca.simulate(dt=0.05, frames=200, bloquage=False)
+
+    _, ax = plt.subplots(figsize=(7, 7))
+    anim = meca.animate(ax, trajectories=True)
+    plt.show()
+
+
 if __name__ == "__main__":
 
     # exemple_bielle_manivelle(save=True)
     # exemple_stephenIII(save=True, bloc=True, interval=True)
     #animate_from_json(path, bloc= True)
     #exemple_show_kinematics_trajectory()
-    exemple_export_csv()
+    #exemple_export_csv()
+    exemple_with_simulate()
     
