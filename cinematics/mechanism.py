@@ -95,19 +95,19 @@ class Mechanism:
         self._simulate_params: tuple[float, int, bool] | None = None
 
         # Propriéte d'affichage des trajectoires
-        self._trajectory_points: tuple[Point2D] | None
+        self._trajectory_points: tuple[Point2D] | None = None
 
         # Propriété d'affichage des labels
-        self._label_points: tuple[Point2D | Structure2D | Liaison | Motor, ...]
+        self._label_points: tuple[Point2D | Structure2D | Liaison | Motor, ...] | None = None
 
         # Propriéte d'affichage des valeurs kinematiques
         self._kinematics_axes: np.ndarray | None
-        self._kinematics_points: tuple[Point2D] | None
+        self._kinematics_points: tuple[Point2D] | None = None
         self._kinematics_values: tuple[KINEMATICS_VALUE] | None
         self._kinematics_composantes: tuple[COMPOSANTE] | None
 
         # Propriéte d'affiche des vecteurs
-        self._vectors_points: tuple[Point2D] | None
+        self._vectors_points: tuple[Point2D] | None = None
         self._vectors_values: tuple[VECTORS_VALUE] | None
         self._vectors_composantes: tuple[COMPOSANTE] | None
         self._vectors_scales: tuple[float, float] = (0.0, 0.0)
@@ -432,9 +432,122 @@ class Mechanism:
 
     ### Gestion de l'affichage ###
 
-    def draw(self, ax: plt.Axes, rayon_liaison: float | None = None, from_animate: bool = False) -> plt.Axes:
+    def _apply_frame_state(self, frame: int) -> int:
+        """Restaure l'état complet du mécanisme à l'indice `frame` (supporte les indices négatifs)."""
+        n_frames = len(self._history["t"])
+        if n_frames == 0:
+            raise RuntimeError(
+                "Aucune donnée enregistrée : lancez d'abord simulate() ou animate()."
+            )
+
+        if frame < 0:
+            frame += n_frames
+        if not (0 <= frame < n_frames):
+            raise IndexError(f"Frame {frame} hors limites [0, {n_frames - 1}].")
+
+        self.X = self._history["X"][frame]
+        self.X_dot = self._history["X_dot"][frame]
+        self.X_ddot = self._history["X_ddot"][frame]
+        self.is_solved = self._history["solved"][frame]
+        self._update_positions(self.X)
+
+        for motor, target_val, vit_val in zip(
+            self.motors,
+            self._history["motor_targets"][frame],
+            self._history["motor_vitesses"][frame],
+        ):
+            motor.target_value = target_val
+            motor.vitesse = vit_val
+
+        return frame
+
+    def _configure_display(
+        self,
+        show_labels: Point2D | Structure2D | Sequence[Point2D | Structure2D] | bool = False,
+        show_trajectories: Point2D | Sequence[Point2D] | bool = False,
+        show_vectors: Point2D | Sequence[Point2D] | bool | None = None,
+        vectors_value: VECTORS_VALUE | Sequence[VECTORS_VALUE] | ALL = "all",
+        vectors_composante: COMPOSANTE | Sequence[COMPOSANTE] | ALL = "norm",
+        vectors_scales_v: float = 0.0,
+        vectors_scales_a: float = 0.0,
+    ) -> None:
+        """Configure les options d'affichage (labels, trajectoires, vecteurs)."""
+        # 1. Labels
+        if show_labels is True:
+            self._label_points = (*self.points_mobiles, *self.structures)
+        elif show_labels:
+            if isinstance(show_labels, (Point2D, Structure2D)):
+                self._label_points = (show_labels,)
+            else:
+                self._label_points = tuple(show_labels)
+        else:
+            self._label_points = None
+
+        # 2. Trajectoires
+        if show_trajectories is True:
+            self._trajectory_points = tuple(self.points_mobiles)
+        elif show_trajectories:
+            self._trajectory_points = self._normalize_points(show_trajectories)
+        else:
+            self._trajectory_points = None
+
+        # 3. Vecteurs
+        if show_vectors is True:
+            self._vectors_points = tuple(self.points_mobiles)
+        elif show_vectors:
+            self._vectors_points = self._normalize_points(show_vectors)
+        else:
+            self._vectors_points = None
+
+        if self._vectors_points is not None:
+            self._vectors_values = self._normalize_options(vectors_value, VECTORS_VALUE)
+            self._vectors_composantes = self._normalize_options(
+                vectors_composante, COMPOSANTE
+            )
+            self._vectors_scales = (vectors_scales_v, vectors_scales_a)
+        else:
+            self._vectors_values = None
+            self._vectors_composantes = None
+            self._vectors_scales = (0.0, 0.0)
+
+    def draw(
+        self,
+        ax: plt.Axes | None = None,
+        frame: int | None = None,
+        rayon_liaison: float | None = None,
+        show_labels: Point2D | Structure2D | Sequence[Point2D | Structure2D] | bool = False,
+        show_trajectories: Point2D | Sequence[Point2D] | bool = False,
+        show_vectors: Point2D | Sequence[Point2D] | bool | None = None,
+        vectors_value: VECTORS_VALUE | Sequence[VECTORS_VALUE] | ALL = "all",
+        vectors_composante: COMPOSANTE | Sequence[COMPOSANTE] | ALL = "norm",
+        vectors_scales_v: float = 0.0,
+        vectors_scales_a: float = 0.0,
+        from_animate: bool = False,
+    ) -> plt.Axes:
+        """Dessine le mécanisme dans son état courant ou à une `frame` donnée."""
+        if ax is None:
+            _, ax = plt.subplots(figsize=(7, 7))
+
         rayon_liaison = rayon_liaison or self.rayon_liaison
 
+        # Si appelé directement par l'utilisateur, on applique ses options d'affichage
+        if not from_animate:
+            self._configure_display(
+                show_labels=show_labels,
+                show_trajectories=show_trajectories,
+                show_vectors=show_vectors,
+                vectors_value=vectors_value,
+                vectors_composante=vectors_composante,
+                vectors_scales_v=vectors_scales_v,
+                vectors_scales_a=vectors_scales_a,
+            )
+
+        # Restauration de l'état à `frame` si demandé
+        resolved_frame: int | None = None
+        if frame is not None:
+            resolved_frame = self._apply_frame_state(frame)
+
+        # 1. Géométrie (structures, bâti, liaisons)
         for structure in self.structures:
             structure.draw(ax)
 
@@ -443,21 +556,32 @@ class Mechanism:
         for liaison in self.liaisons:
             liaison.draw(ax, rayon_liaison)
 
+        # 2. Trajectoires (jusqu'à `resolved_frame` si précisé, sinon complètes)
+        if self._trajectory_points is not None:
+            self._plot_trajectorys(ax, *self._trajectory_points, max_frame=resolved_frame)
+
+        # 3. Labels
         if self._label_points:
             self._draw_labels(ax)
 
-
+        # 4. Vecteurs vitesse / accélération
         if self._vectors_points:
             self._draw_vectors(
                 ax,
                 points=self._vectors_points,
-                scale_v= self._vectors_scales[0],
-                scale_a= self._vectors_scales[1]
+                scale_v=self._vectors_scales[0],
+                scale_a=self._vectors_scales[1],
             )
 
-        # Affichage de l'alerte si la position n'est pas résolvable
+        # 5. Alerte de blocage
         if not self.is_solved:
             self._draw_error_badge(ax)
+
+        # 6. Mise en page automatique lors d'un appel statique utilisateur
+        if not from_animate:
+            ax.set_aspect("equal", adjustable="box")
+            ax.grid(True, alpha=0.3)
+            ax.autoscale_view()
 
         return ax
 
@@ -677,24 +801,10 @@ class Mechanism:
         ax.set_aspect("equal", adjustable="box")
         ax.grid(which="both", alpha=0.3)
 
-        # 1. Restaure l'état précalculé à l'instant `frame`
-        self.X = self._history["X"][frame]
-        self.X_dot = self._history["X_dot"][frame]
-        self.X_ddot = self._history["X_ddot"][frame]
-        self.is_solved = self._history["solved"][frame]
-        self._update_positions(self.X)
+        # 1. Restaure l'état à `frame` et dessine tout sur `ax` (solides, liaisons, trajectoires, labels, vecteurs)
+        self.draw(ax, frame=frame, from_animate=True)
 
-        for motor, target_val in zip(
-            self.motors, self._history["motor_targets"][frame]
-        ):
-            motor: Motor
-            motor.target_value = target_val
-
-        # 2. Affiche les trajectoires jusqu'à `frame` si demandé
-        if self._trajectory_points is not None:
-            self._plot_trajectorys(ax, *self._trajectory_points, max_frame=frame)
-
-        # 3. Met à jour les courbes cinématiques jusqu'à `frame` si demandé
+        # 2. Met à jour les courbes cinématiques sur la figure secondaire si demandé
         if self._kinematics_points is not None and self._kinematics_axes is not None:
             for i, pt in enumerate(self._kinematics_points):
                 self._plots_kinematics(
@@ -705,8 +815,6 @@ class Mechanism:
                     composante=self._kinematics_composantes,
                 )
 
-        # 4. Dessine le mécanisme dans sa configuration à `frame`
-        self.draw(ax, from_animate=True)
         return []
 
     def animate(
@@ -716,58 +824,42 @@ class Mechanism:
         frames: int | None = None,
         bloquage: bool | None = None,
         repeat: bool = True,
-        show_labels: Sequence[Point2D, Structure2D] | bool = False,
+        show_labels: Point2D | Structure2D | Sequence[Point2D | Structure2D] | bool = False,
         show_trajectories: Point2D | Sequence[Point2D] | bool = False,
         show_kinematics: Point2D | Sequence[Point2D] | None = None,
         kinematics_value: KINEMATICS_VALUE | Sequence[KINEMATICS_VALUE] | ALL = "all",
         kinematics_composante: COMPOSANTE | Sequence[COMPOSANTE] | ALL = "norm",
-        show_vectors: Point2D | Sequence[Point2D] | None = None,
+        show_vectors: Point2D | Sequence[Point2D] | bool | None = None,
         vectors_value: VECTORS_VALUE | Sequence[VECTORS_VALUE] | ALL = "all",
         vectors_composante: COMPOSANTE | Sequence[COMPOSANTE] | ALL = "norm",
         vectors_scales_v: float = 0.0,
-        vectors_scales_a: float = 0.0
+        vectors_scales_a: float = 0.0,
     ) -> FuncAnimation:
-
-        # 1. Détermine les valeurs de référence (celles de simulate() si déjà exécuté, sinon défauts)
-        if self._is_simulated and self._simulate_params is not None:
-            ref_dt, ref_frames, ref_bloquage = self._simulate_params
-        else:
-            ref_dt, ref_frames, ref_bloquage = 0.05, 200, True
-
-        # 2. Applique les surcharges explicites de animate() (test strict avec `is not None`)
+        # 1. Paramètres de simulation (reprise du cache ou valeurs par défaut)
+        ref_dt, ref_frames, ref_bloquage = (
+            self._simulate_params
+            if (self._is_simulated and self._simulate_params is not None)
+            else (0.05, 200, True)
+        )
         dt = ref_dt if dt is None else dt
         frames = ref_frames if frames is None else frames
         bloquage = ref_bloquage if bloquage is None else bloquage
 
-        # 3. Simule si aucune simulation n'existe ou si un paramètre a changé
         if not self._is_simulated or (dt, frames, bloquage) != self._simulate_params:
             self.simulate(dt=dt, frames=frames, bloquage=bloquage)
 
-        total_frames = len(self._history["t"])
+        # 2. Configuration partagée avec draw() (labels, trajectoires, vecteurs)
+        self._configure_display(
+            show_labels=show_labels,
+            show_trajectories=show_trajectories,
+            show_vectors=show_vectors,
+            vectors_value=vectors_value,
+            vectors_composante=vectors_composante,
+            vectors_scales_v=vectors_scales_v,
+            vectors_scales_a=vectors_scales_a,
+        )
 
-        # Gestion des vars pour les labels
-        if show_labels is True:
-            self._label_points = (
-                *self.points_mobiles,
-                *self.structures,
-            )
-        elif show_labels:
-            if isinstance(show_labels, (Point2D, Structure2D)):
-                self._label_points = (show_labels,)
-            else:
-                self._label_points = tuple(show_labels)
-        else:
-            self._label_points = None
-
-        # Gestion des vars pour trajectories
-        if show_trajectories is True:
-            self._trajectory_points = tuple(self.points_mobiles)
-        elif show_trajectories:
-            self._trajectory_points = self._normalize_points(show_trajectories)
-        else:
-            self._trajectory_points = None
-
-        # Gestion des vars pour kinematics
+        # 3. Configuration des graphiques cinématiques secondaires
         if show_kinematics:
             self._kinematics_points = self._normalize_points(show_kinematics)
             self._kinematics_values = self._normalize_options(
@@ -776,27 +868,6 @@ class Mechanism:
             self._kinematics_composantes = self._normalize_options(
                 kinematics_composante, COMPOSANTE
             )
-        else:
-            self._kinematics_points = None
-            self._kinematics_values = None
-            self._kinematics_composantes = None
-
-        # Gestion des vars pour vectors
-        if show_vectors:
-            self._vectors_points = self._normalize_points(show_vectors)
-            self._vectors_values = self._normalize_options(vectors_value, VECTORS_VALUE)
-            self._vectors_composantes = self._normalize_options(
-                vectors_composante, COMPOSANTE
-            )
-            self._vectors_scales = (vectors_scales_v, vectors_scales_a)
-        else:
-            self._vectors_points = None
-            self._vectors_values = None
-            self._vectors_composantes = None
-            self._vectors_scales = (0.0, 0.0)
-
-        # Configuration de la seconde figure cinématique en direct
-        if self._kinematics_points is not None:
             nb_subplots = len(self._kinematics_values)
             list_axes_kin: list[np.ndarray] = []
             for _ in self._kinematics_points:
@@ -805,12 +876,15 @@ class Mechanism:
                 )
                 list_axes_kin.append(np.atleast_1d(axes_kin))
                 fig_kin.show()
-            self._kinematics_axes: np.ndarray | None = np.asarray(list_axes_kin)
+            self._kinematics_axes = np.asarray(list_axes_kin)
         else:
+            self._kinematics_points = None
+            self._kinematics_values = None
+            self._kinematics_composantes = None
             self._kinematics_axes = None
 
-        # Calcul de l'emprise globale sur toute la simulation déjà calculée
-        longueurs: list = [seg.longeur for st in self.structures for seg in st.segments]
+        # 4. Emprise globale du mécanisme sur toute la simulation
+        longueurs = [seg.longeur for st in self.structures for seg in st.segments]
         longueurs.extend(seg.longeur for seg in self.bati.bati.segments)
         marge = max(longueurs)
 
@@ -829,7 +903,7 @@ class Mechanism:
         return FuncAnimation(
             ax.get_figure(),
             self._step_animate,
-            frames=total_frames,
+            frames=len(self._history["t"]),
             fargs=(ax, xlim, ylim),
             interval=int(dt * 1000),
             repeat=repeat,
@@ -943,23 +1017,17 @@ class Mechanism:
         self,
         *points: Point2D,
         ax: plt.Axes | None = None,
-        color: str | None = None,
+        show_labels: bool = False,
     ) -> tuple[plt.Figure, plt.Axes]:
-        """Affiche les trajectoires complètes enregistrées après l'exécution de animate()."""
-        if len(self._history["t"]) == 0:
-            raise RuntimeError("Aucune donnée enregistrée : lancez d'abord animate().")
-
-        if ax is None:
-            fig, ax = plt.subplots(figsize=(7, 7))
-        else:
-            fig = ax.get_figure()
-
-        self.draw(ax)
-        self._plot_trajectorys(ax, *points, color=color)
-        ax.set_aspect("equal", adjustable="box")
-        ax.grid(True, alpha=0.3)
+        """Affiche les trajectoires complètes enregistrées après simulation."""
+        traj_arg: Sequence[Point2D] | bool = points if len(points) > 0 else True
+        ax = self.draw(
+            ax=ax,
+            show_labels=show_labels,
+            show_trajectories=traj_arg,
+        )
         ax.legend()
-        return fig, ax
+        return ax.get_figure(), ax
 
     def show_kinematics(
         self,
