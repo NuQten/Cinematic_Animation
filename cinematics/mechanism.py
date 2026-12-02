@@ -410,11 +410,8 @@ class Mechanism:
         if reset:
             self.X = None
             self._update_positions(self.X0)
-            for motor, target_0, vit_0 in zip(
-                self.motors, self._init_motor_targets, self._init_motor_vitesses
-            ):
-                motor.target_value = target_0
-                motor.vitesse = vit_0
+            for motor in self.motors:
+                motor.reset()
 
         # Barre de chargement
         steps_iter = tqdm(
@@ -834,6 +831,7 @@ class Mechanism:
         vectors_composante: COMPOSANTE | Sequence[COMPOSANTE] | ALL = "norm",
         vectors_scales_v: float = 0.0,
         vectors_scales_a: float = 0.0,
+        force_simulate: bool = False
     ) -> FuncAnimation:
         # 1. Paramètres de simulation (reprise du cache ou valeurs par défaut)
         ref_dt, ref_frames, ref_bloquage = (
@@ -845,7 +843,7 @@ class Mechanism:
         frames = ref_frames if frames is None else frames
         bloquage = ref_bloquage if bloquage is None else bloquage
 
-        if not self._is_simulated or (dt, frames, bloquage) != self._simulate_params:
+        if not self._is_simulated or (dt, frames, bloquage) != self._simulate_params or force_simulate :
             self.simulate(dt=dt, frames=frames, bloquage=bloquage)
 
         # 2. Configuration partagée avec draw() (labels, trajectoires, vecteurs)
