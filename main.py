@@ -1,3 +1,5 @@
+"""Example scripts demonstrating mechanism construction, animation, and CSV export."""
+
 import numpy as np
 import matplotlib.pyplot as plt
 from math import pi, radians, atan2
@@ -16,89 +18,85 @@ PATH_LEVAGE_VERIN = PATH_MECHANISM / "levage_verin.json"
 
 
 
-from cinematics.geometry import Point2D, Segment2D, Structure2D
+from cinematics.geometry import Point2D, Segment2D, Structure2D, Ground2D
 from cinematics.joints import (
-    Bati2D,
-    LiaisonGlissiere2D,
-    LiaisonPivot2D,
-    LiaisonPivotGlissant2D,
+    PrismaticJoint2D,
+    RevoluteJoint2D,
+    PinSlotJoint2D,
 )
 from cinematics.mechanism import Mechanism
-from cinematics.motors import MotionLaw, MotorRotatif2D
+from cinematics.motors import MotionLaw, RotaryMotor2D
 from cinematics.constants import Colors
 
 
-def exemple_bielle_manivelle(save: bool = False) -> None:
-    # 1. Définition des points (configuration initiale géométriquement cohérente)
-    O = Point2D(0.0, 0.0, name="O")  # Pivot fixe de la manivelle
-    A = Point2D(0.0, 2.0, name="A")  # Bout de la manivelle / pied de bielle
-    B = Point2D(4.0, 0.0, name="B")  # Centre du coulisseau (glissière)
+def example_crank_slider(save: bool = False) -> None:
+    # 1. Define points (geometrically consistent initial configuration)
+    O = Point2D(0.0, 0.0, name="O")  # Fixed crank pivot
+    A = Point2D(0.0, 2.0, name="A")  # Crank pin / connecting rod head
+    B = Point2D(4.0, 0.0, name="B")  # Slider center
 
-    # Points pour définir le rail horizontal (bâti)
+    # Point defining the horizontal rail (ground)
     R = Point2D(8.0, 0.0, name="R2")
 
-    # 2. Création des solides (Structures)
-    # Note : pour que O appartienne à bati_rail, découpons le rail en [R1, O] et [O, R2] :
-    bati_rail = Structure2D(Segment2D(O, R, color="black"), name="Bati", color="black")
-    manivelle = Structure2D(
-        Segment2D(O, A, color="royalblue"), name="Manivelle", color="royalblue"
+    # 2. Create rigid bodies (Structures)
+    ground_rail = Structure2D(Segment2D(O, R, color="black"), name="Ground", color="black")
+    crank = Structure2D(
+        Segment2D(O, A, color="royalblue"), name="Crank", color="royalblue"
     )
-    bielle = Structure2D(
-        Segment2D(A, B, color="crimson"), name="Bielle", color="crimson"
+    connecting_rod = Structure2D(
+        Segment2D(A, B, color="crimson"), name="ConnectingRod", color="crimson"
     )
 
-    # 4. Définition du bati
-    bati = Bati2D(bati_rail, R, orientation="x")
+    # 3. Define ground anchor
+    ground = Ground2D(ground_rail, R, orientation="x")
 
-    # 3. Définition des liaisons
-    liaisons = [
-        LiaisonPivot2D(
-            bati, manivelle, point1=O
-        ),  # Pivot en O (nécessite O dans bati_rail, voir note ci-dessous)
-        LiaisonPivot2D(manivelle, bielle, point1=A),  # Pivot en A
-        LiaisonPivotGlissant2D(
-            bati_rail, bielle, bati_rail.segments[0], point_coulissant=B
+    # 4. Define joints
+    joints = [
+        RevoluteJoint2D(ground, crank, point1=O),
+        RevoluteJoint2D(crank, connecting_rod, point1=A),
+        PinSlotJoint2D(
+            ground_rail, connecting_rod, ground_rail.segments[0], sliding_point=B
         ),
     ]
 
-    # 4. Définition des moteurs
-    motors = [MotorRotatif2D(manivelle.segments[0], pi / 2)]
+    # 5. Define motors
+    motors = [RotaryMotor2D(crank.segments[0], pi / 2)]
 
-    # 5. Création et affichage du mécanisme
-    meca = Mechanism(
-        bati=bati,
-        structures=[manivelle, bielle],
-        liaisons=liaisons,
+    # 6. Build and animate mechanism
+    mechanism = Mechanism(
+        ground=ground,
+        structures=[crank, connecting_rod],
+        joints=joints,
         motors=motors,
-        name="bielle_manivelle",
-        rayon_liaison=0.2,
+        name="crank_slider",
+        joint_radius=0.2,
     )
 
     if save:
-        path = PATH_DATA / f"{meca.name}.json"
-        meca.to_json(path)
+        path = PATH_DATA / f"{mechanism.name}.json"
+        mechanism.to_json(path)
 
     _, ax = plt.subplots(figsize=(7, 7))
 
-    anim = meca.animate(ax)
+    anim = mechanism.animate(ax)
 
     plt.show()
 
-def exemple_stephenIII(
-    save: bool = False, bloc: bool = True, interval: bool = False
-) -> None:
-    # 1. Définition des points (configuration initiale géométriquement cohérente)
-    O2 = Point2D(0, 0, name="O2")  # Pivot fixe de la manivelle
-    O4 = Point2D(90, 0, name="O4")  # Pivot fixe du balancier
-    O6 = Point2D(120, 0, name="O6")  # Origine fixe de l'axe de la glissière
-    G6 = Point2D(320, 150, name="G6")  # Point directeur fixe de la glissière
-    A = Point2D(0, 30, name="A")  # Bout de la manivelle
-    B = Point2D(120, 40, name="B")  # Sommet inférieur du solide interimediaire
-    C = Point2D(50, 120, name="C")  # Sommet superieur du solide interimediaire
-    D = Point2D(160, 30, name="D")  # Centre du coulisseau
 
-    # 2. Création des solides (Structures)
-    # Note : pour que O appartienne à bati_rail, découpons le rail en [R1, O] et [O, R2] :
+def example_stephenson_iii(
+    save: bool = False, stop_on_block: bool = True, interval: bool = False
+) -> None:
+    # 1. Define points (geometrically consistent initial configuration)
+    O2 = Point2D(0, 0, name="O2")  # Fixed crank pivot
+    O4 = Point2D(90, 0, name="O4")  # Fixed rocker pivot
+    O6 = Point2D(120, 0, name="O6")  # Fixed slider rail origin
+    G6 = Point2D(320, 150, name="G6")  # Fixed slider rail guide point
+    A = Point2D(0, 30, name="A")  # Crank tip
+    B = Point2D(120, 40, name="B")  # Lower vertex of intermediate link
+    C = Point2D(50, 120, name="C")  # Upper vertex of intermediate link
+    D = Point2D(160, 30, name="D")  # Slider center
+
+    # 2. Create rigid bodies (Structures)
     S1 = Structure2D(Segment2D(O2, A), name="S1", color=Colors.BLUE)
     S2 = Structure2D(Segment2D(A, B), name="S2", color=Colors.GREEN)
     S3 = Structure2D(
@@ -106,214 +104,218 @@ def exemple_stephenIII(
     )
     S4 = Structure2D(Segment2D(C, D), name="S4", color=Colors.PURPLE)
 
-    # 4. Définition du bati
+    # 3. Define ground
     rail = Segment2D(O6, G6)
-    bati = Bati2D(
+    ground = Ground2D(
         Structure2D(
-            Segment2D(O2, O4), Segment2D(O4, O6), rail, name="bati", color=Colors.BLACK
+            Segment2D(O2, O4), Segment2D(O4, O6), rail, name="ground", color=Colors.BLACK
         ),
         O4,
         orientation="y",
     )
 
-    # 3. Définition des liaisons
-    liaisons = [
-        LiaisonPivot2D(
-            bati, S1, point1=O2
-        ),  # Pivot en O2 (nécessite O dans bati_rail, voir note ci-dessous)
-        LiaisonPivot2D(bati, S3, point1=O4),  # Pivot en O4
-        LiaisonPivot2D(S1, S2, point1=A),  # Pivot en A
-        LiaisonPivot2D(S2, S3, point1=B),  # Pivot en B
-        LiaisonPivot2D(S3, S4, point1=C),  # Pivot en C
-        LiaisonPivotGlissant2D(  # Glisière en D suivant [O6, G6]
-            bati, S4, rail, D
-        ),
+    # 4. Define joints
+    joints = [
+        RevoluteJoint2D(ground, S1, point1=O2),
+        RevoluteJoint2D(ground, S3, point1=O4),
+        RevoluteJoint2D(S1, S2, point1=A),
+        RevoluteJoint2D(S2, S3, point1=B),
+        RevoluteJoint2D(S3, S4, point1=C),
+        PinSlotJoint2D(ground, S4, rail, D),
     ]
 
-    # 4. Définition des moteurs
+    # 5. Define motors
     motors = [
-        MotorRotatif2D(
+        RotaryMotor2D(
             S1.segments[0],
-            vitesse_angulaire=-pi / 4,
+            angular_velocity=-pi / 4,
             angle_max=radians(99) if interval else None,
             angle_min=radians(43) if interval else None,
         )
     ]
 
-    # 5. Création et affichage du mécanisme
-    meca = Mechanism(
-        bati=bati,
+    # 6. Build and animate mechanism
+    mechanism = Mechanism(
+        ground=ground,
         structures=[S1, S2, S3, S4],
-        liaisons=liaisons,
+        joints=joints,
         motors=motors,
         name="stephenIII",
-        rayon_liaison=5,
+        joint_radius=5,
     )
 
     if save:
-        path = PATH_DATA / f"{meca.name}.json"
-        meca.to_json(path)
+        path = PATH_DATA / f"{mechanism.name}.json"
+        mechanism.to_json(path)
 
     _, ax = plt.subplots(figsize=(7, 7))
 
-    anim = meca.animate(ax, bloquage=bloc)
+    anim = mechanism.animate(ax, stop_on_block=stop_on_block)
 
     plt.show()
 
-def animate_from_json(path: str | Path, bloc: bool = True) -> None:
+
+def animate_from_json(path: str | Path, stop_on_block: bool = True) -> None:
 
     path = Path(path)
-    meca = Mechanism.from_json(path)
+    mechanism = Mechanism.from_json(path)
 
     _, ax = plt.subplots(figsize=(7, 7))
 
-    anim = meca.animate(ax, bloquage=bloc)
+    anim = mechanism.animate(ax, stop_on_block=stop_on_block)
 
     plt.show()
 
-def exemple_show_kinematics_trajectory():
 
-    meca = Mechanism.from_json(PATH_STEPHEN_III)
+def example_show_kinematics_trajectory() -> None:
+
+    mechanism = Mechanism.from_json(PATH_STEPHEN_III)
 
     _, ax = plt.subplots(figsize=(7, 7))
-    # Affiche les trajectoires de C et D en direct pendant l'animation tout en stockant les données
-    anim = meca.animate(
+    # Display trajectories of C and D live during animation while recording data
+    anim = mechanism.animate(
         ax,
         dt=0.05,
         frames=200,
-        bloquage=False,
-        show_trajectories= [meca.point_from_name["C"], meca.point_from_name["D"]],
-        show_kinematics= [meca.point_from_name["C"], meca.point_from_name["D"]],
-        kinematics_value='pa',
-        kinematics_composante="norm",
+        stop_on_block=False,
+        show_trajectories=[mechanism.point_from_name["C"], mechanism.point_from_name["D"]],
+        show_kinematics=[mechanism.point_from_name["C"], mechanism.point_from_name["D"]],
+        kinematics_value="pa",
+        kinematics_component="norm",
     )
     plt.show()
 
-
-    # Une fois l'animation fermée, affiche les bilans complets d'un autre point (ex. C) :
-    meca.show_trajectory(meca.point_from_name["C"], meca.point_from_name["D"])
-    meca.show_kinematics(meca.point_from_name["C"], composante="x")
+    # After closing the animation, display full summary plots for C and D
+    mechanism.show_trajectory(mechanism.point_from_name["C"], mechanism.point_from_name["D"])
+    mechanism.show_kinematics(mechanism.point_from_name["C"], component="x")
     plt.show()
 
-def exemple_export_csv():
 
-    meca = Mechanism.from_json(PATH_STEPHEN_III)
+def example_export_csv() -> None:
+
+    mechanism = Mechanism.from_json(PATH_STEPHEN_III)
 
     path1 = PATH_CSV_EXPORT / "stephenson_cinematique_test.csv"
     path2 = PATH_CSV_EXPORT / "coulisseau_D_test.csv"
 
-    meca.simulate()
-    # 1. Exporter tous les points mobiles dans un CSV
-    meca.simulate_to_csv(path1)
+    mechanism.simulate()
+    # 1. Export all moving points to CSV
+    mechanism.simulate_to_csv(path1)
 
-    # 2. Ou exporter uniquement une sélection de points (ex. C et D) avec séparateur virgule
-    meca.simulate_to_csv(
+    # 2. Or export only a subset of points (e.g. C and D) with comma delimiter
+    mechanism.simulate_to_csv(
         path2,
-        points=[meca.point_from_name['C'], meca.point_from_name['D']], 
-        liaisons= False,
-        motors= False,
-        value_kinematics= "all",
-        value_composante= "all",
-        delimiter=",")
+        points=[mechanism.point_from_name["C"], mechanism.point_from_name["D"]],
+        joints=False,
+        motors=False,
+        value_kinematics="all",
+        value_component="all",
+        delimiter=",",
+    )
 
-def exemple_with_simulate():
 
-    meca = Mechanism.from_json(PATH_STEPHEN_III) 
+def example_with_simulate() -> None:
 
-    meca.simulate(dt=0.05, frames=200, bloquage=False)
+    mechanism = Mechanism.from_json(PATH_STEPHEN_III)
+
+    mechanism.simulate(dt=0.05, frames=200, stop_on_block=False)
 
     _, ax = plt.subplots(figsize=(7, 7))
-    anim = meca.animate(ax, trajectories=True)
+    anim = mechanism.animate(ax, show_trajectories=True)
     plt.show()
 
-def exemple_with_label_vector():
 
-    meca = Mechanism.from_json(PATH_STEPHEN_III)
-    C = meca.point_from_name["C"]
-    D = meca.point_from_name["D"]
+def example_with_label_vector() -> None:
+
+    mechanism = Mechanism.from_json(PATH_STEPHEN_III)
+    C = mechanism.point_from_name["C"]
+    D = mechanism.point_from_name["D"]
 
     _, ax = plt.subplots(figsize=(8, 8))
 
-    anim = meca.animate(
+    anim = mechanism.animate(
         ax,
-        bloquage=False,
+        stop_on_block=False,
         show_trajectories=[C, D],
         show_labels=True,
         show_vectors=[C, D],
-        vectors_composante='all',
-        vectors_value="a",  # Affiche simultanément v et a
+        vectors_component="all",
+        vectors_value="a",
     )
     plt.show()
 
-def exemple_show_one_frame():
 
-    meca = Mechanism.from_json(PATH_STEPHEN_III)
-    C = meca.point_from_name["C"]
-    D = meca.point_from_name["D"]
+def example_show_one_frame() -> None:
 
-    # 1. Affichage initial avant simulation
-    meca.draw(show_labels=True)
+    mechanism = Mechanism.from_json(PATH_STEPHEN_III)
+    C = mechanism.point_from_name["C"]
+    D = mechanism.point_from_name["D"]
+
+    # 1. Initial display before simulation
+    mechanism.draw(show_labels=True)
     plt.show()
 
-    # 2. Simulation puis affichage d'une frame précise (ex. frame 60 ou la dernière avec -1)
-    meca.simulate(dt=0.05, frames=200, bloquage=False)
-    ax = meca.draw(
+    # 2. Simulate then draw a specific frame (e.g. frame 60 or -1 for last)
+    mechanism.simulate(dt=0.05, frames=200, stop_on_block=False)
+    ax = mechanism.draw(
         frame=60,
-        show_labels=[C, D, meca.structures_by_name["S3"]],
+        show_labels=[C, D, mechanism.structures_by_name["S3"]],
         show_trajectories=[C, D],
         show_vectors=[C, D],
         vectors_value="all",
-        vectors_composante=["x", "y", "norm"],
+        vectors_component=["x", "y", "norm"],
     )
     plt.show()
 
-def exemple_motors(): 
 
-    meca = Mechanism.from_json(PATH_BIELLE_MANIVELLE)
-    manivelle = meca.structures_by_name['Manivelle'].segments[0]
+def example_motors() -> None:
 
-    # 1. Loi sinusoïdale prête à l'emploi (oscillation de ±45° autour de 0 à 0.5 Hz)
-    m1 = MotorRotatif2D(
-        manivelle,
-        vitesse_angulaire=0.0,
-        law=MotionLaw.sinusoidal(q0=0.0, amplitude=np.pi / 4, frequence=0.5),
+    mechanism = Mechanism.from_json(PATH_BIELLE_MANIVELLE)
+    crank = mechanism.structures_by_name["Manivelle"].segments[0]
+
+    # 1. Built-in sinusoidal law (+/-45 deg oscillation around 0 at 0.5 Hz)
+    m1 = RotaryMotor2D(
+        crank,
+        angular_velocity=0.0,
+        law=MotionLaw.sinusoidal(q0=0.0, amplitude=np.pi / 4, frequency=0.5),
     )
-    meca.motors = [m1]
+    mechanism.motors = [m1]
     _, ax = plt.subplots(figsize=(7, 7))
-    anim = meca.animate(ax)
-    plt.show() 
+    anim = mechanism.animate(ax)
+    plt.show()
 
-    # 2. Loi polynomiale d'ordre 5 (déplacement lisse de L=1.0 à L=2.5 en 3 secondes)    
-    m2 = MotorRotatif2D(
-        manivelle, 
-        law=MotionLaw.polynomial_5(q0=0, q1=2*pi, duration=3),
+    # 2. 5th-order polynomial law (smooth motion from 0 to 2*pi in 3 seconds)
+    m2 = RotaryMotor2D(
+        crank,
+        law=MotionLaw.polynomial_5(q0=0, q1=2 * pi, duration=3),
     )
-    meca.motors = [m2]
+    mechanism.motors = [m2]
 
     _, ax = plt.subplots(figsize=(7, 7))
-    anim = meca.animate(ax, force_simulate=True)
-    plt.show() 
+    anim = mechanism.animate(ax, force_simulate=True)
+    plt.show()
 
-    # 3. N'importe quelle fonction Python libre (dérivées calculées automatiquement)
-    m3 = MotorRotatif2D(
-        manivelle,
+    # 3. Arbitrary user function (derivatives computed via finite differences)
+    m3 = RotaryMotor2D(
+        crank,
         law=lambda t: 0.5 * t**2 + 0.2 * np.sin(3 * t),
     )
-    meca.motors = [m3]
+    mechanism.motors = [m3]
 
     _, ax = plt.subplots(figsize=(7, 7))
-    anim = meca.animate(ax, force_simulate=True)
-    plt.show() 
+    anim = mechanism.animate(ax, force_simulate=True)
+    plt.show()
+
 
 if __name__ == "__main__":
 
-    #exemple_bielle_manivelle(save=False)
-    # exemple_stephenIII(save=True, bloc=True, interval=True)
-    #animate_from_json(PATH_STEPHEN_III, bloc= True)
-    #exemple_show_kinematics_trajectory()
-    exemple_export_csv()
-    #exemple_with_simulate()
-    #exemple_with_label_vector()
-    #exemple_show_one_frame()
-    #exemple_motors()
+    # example_crank_slider(save=False)
+    # example_stephenson_iii(save=True, stop_on_block=True, interval=True)
+    # animate_from_json(PATH_STEPHEN_III, stop_on_block=True)
+    # example_show_kinematics_trajectory()
+    example_export_csv()
+    # example_with_simulate()
+    # example_with_label_vector()
+    # example_show_one_frame()
+    # example_motors()
     

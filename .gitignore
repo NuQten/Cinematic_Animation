@@ -23,3 +23,6 @@ env/
 
 # Bin
 bin/
+
+# IA Agents
+.agent/

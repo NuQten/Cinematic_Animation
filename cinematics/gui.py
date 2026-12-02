@@ -1,18 +1,19 @@
+"""Interactive Tkinter + Matplotlib GUI for building and animating 2D mechanisms."""
+
 import tkinter as tk
 from tkinter import ttk, messagebox
 from math import pi, radians, atan2
 import matplotlib.pyplot as plt
 from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
 
-from .geometry import Point2D, Segment2D, Structure2D
+from .geometry import Point2D, Segment2D, Structure2D, Ground2D
 from .joints import (
-    Bati2D,
-    LiaisonPivot2D,
-    LiaisonGlissiere2D,
-    LiaisonPivotGlissant2D,
-    LiaisonEncastrement2D,
+    RevoluteJoint2D,
+    PrismaticJoint2D,
+    PinSlotJoint2D,
+    FixedJoint2D,
 )
-from .motors import MotorRotatif2D, MotorLinear2D
+from .motors import RotaryMotor2D, LinearMotor2D
 from .mechanism import Mechanism
 from .constants import Colors
 
@@ -23,38 +24,38 @@ COLORS = ["black", "royalblue", "crimson", "forestgreen", "darkorange", "purple"
 class MechanismGUI:
     def __init__(self, root: tk.Tk) -> None:
         self.root = root
-        self.root.title("Simulateur Cinématique 2D")
+        self.root.title("2D Kinematic Simulator")
         self.root.geometry("1280x780")
 
-        # Données du modèle
+        # Model data
         self.points: dict[str, Point2D] = {}
         self.initial_coords: dict[str, tuple[float, float]] = {}
         self.segments: dict[str, Segment2D] = {}
-        self.bati: Bati2D | None = None 
+        self.ground: Ground2D | None = None
         self.structures: dict[str, Structure2D] = {}
-        self.liaisons: list[tuple[str, object]] = []
+        self.joints: list[tuple[str, object]] = []
         self.motors: list[tuple[str, object]] = []
 
         self.anim = None
-        self.meca: Mechanism | None = None
+        self.mechanism: Mechanism | None = None
 
         self._build_layout()
         self._redraw_preview()
 
     # =========================================================================
-    # CONSTRUCTION DE L'INTERFACE
+    # UI LAYOUT CONSTRUCTION
     # =========================================================================
     def _build_layout(self) -> None:
-        # Panneau gauche : Onglets de création
+        # Left panel: creation tabs
         left_frame = ttk.Frame(self.root, width=430, padding=10)
         left_frame.pack(side=tk.LEFT, fill=tk.Y)
         left_frame.pack_propagate(False)
 
-        # Barre d'outils rapide en haut à gauche
+        # Quick toolbar at top left
         top_tools = ttk.Frame(left_frame)
         top_tools.pack(fill=tk.X, pady=(0, 8))
-        ttk.Button(top_tools, text="Charger exemple (Bielle-Manivelle)", command=self._load_example).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=(0, 4))
-        ttk.Button(top_tools, text="Tout effacer", command=self._clear_all).pack(side=tk.LEFT)
+        ttk.Button(top_tools, text="Load example (Crank-Slider)", command=self._load_example).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=(0, 4))
+        ttk.Button(top_tools, text="Clear all", command=self._clear_all).pack(side=tk.LEFT)
 
         self.notebook = ttk.Notebook(left_frame)
         self.notebook.pack(fill=tk.BOTH, expand=True)
@@ -62,73 +63,73 @@ class MechanismGUI:
         self._build_tab_points()
         self._build_tab_segments()
         self._build_tab_structures()
-        self._build_tab_liaisons()
+        self._build_tab_joints()
         self._build_tab_motors()
-        self._build_tab_bati()
+        self._build_tab_ground()
 
-        # Panneau droit : Graphique + Contrôles d'animation
+        # Right panel: plot + animation controls
         right_frame = ttk.Frame(self.root, padding=10)
         right_frame.pack(side=tk.RIGHT, fill=tk.BOTH, expand=True)
 
-        # Barre de contrôle de l'animation
+        # Animation control bar
         ctrl_bar = ttk.LabelFrame(right_frame, text="Simulation & Animation", padding=8)
         ctrl_bar.pack(fill=tk.X, pady=(0, 8))
 
-        ttk.Label(ctrl_bar, text="dt (s) :").pack(side=tk.LEFT)
+        ttk.Label(ctrl_bar, text="dt (s):").pack(side=tk.LEFT)
         self.var_dt = tk.StringVar(value="0.05")
         ttk.Entry(ctrl_bar, textvariable=self.var_dt, width=6).pack(side=tk.LEFT, padx=(2, 10))
 
-        ttk.Label(ctrl_bar, text="Frames :").pack(side=tk.LEFT)
+        ttk.Label(ctrl_bar, text="Frames:").pack(side=tk.LEFT)
         self.var_frames = tk.StringVar(value="200")
         ttk.Entry(ctrl_bar, textvariable=self.var_frames, width=6).pack(side=tk.LEFT, padx=(2, 10))
 
-        ttk.Button(ctrl_bar, text="▶ Animer", command=self._start_animation).pack(side=tk.LEFT, padx=3)
-        ttk.Button(ctrl_bar, text="⏸ Pause / Reprendre", command=self._toggle_pause).pack(side=tk.LEFT, padx=3)
-        ttk.Button(ctrl_bar, text="⏹ Stop & Réinitialiser", command=self._stop_animation).pack(side=tk.LEFT, padx=3)
+        ttk.Button(ctrl_bar, text="▶ Animate", command=self._start_animation).pack(side=tk.LEFT, padx=3)
+        ttk.Button(ctrl_bar, text="⏸ Pause / Resume", command=self._toggle_pause).pack(side=tk.LEFT, padx=3)
+        ttk.Button(ctrl_bar, text="⏹ Stop & Reset", command=self._stop_animation).pack(side=tk.LEFT, padx=3)
 
-        self.lbl_statut = ttk.Label(ctrl_bar, text="Statut : -", font=("Segoe UI", 9, "bold"))
-        self.lbl_statut.pack(side=tk.RIGHT, padx=5)
+        self.lbl_status = ttk.Label(ctrl_bar, text="Status: -", font=("Segoe UI", 9, "bold"))
+        self.lbl_status.pack(side=tk.RIGHT, padx=5)
 
-        # Zone Matplotlib
+        # Matplotlib canvas
         self.fig, self.ax = plt.subplots(figsize=(7, 7))
         self.canvas = FigureCanvasTkAgg(self.fig, master=right_frame)
         self.canvas.get_tk_widget().pack(fill=tk.BOTH, expand=True)
 
         self._is_paused = False
 
-    # --- Onglet 1 : Points ---
+    # --- Tab 1: Points ---
     def _build_tab_points(self) -> None:
         tab = ttk.Frame(self.notebook, padding=10)
         self.notebook.add(tab, text="1. Points")
 
-        form = ttk.LabelFrame(tab, text="Nouveau Point2D", padding=8)
+        form = ttk.LabelFrame(tab, text="New Point2D", padding=8)
         form.pack(fill=tk.X)
 
         self.var_pt_name = tk.StringVar(value="O")
         self.var_pt_x = tk.StringVar(value="0.0")
         self.var_pt_y = tk.StringVar(value="0.0")
 
-        ttk.Label(form, text="Nom :").grid(row=0, column=0, sticky="w", pady=2)
+        ttk.Label(form, text="Name:").grid(row=0, column=0, sticky="w", pady=2)
         ttk.Entry(form, textvariable=self.var_pt_name, width=15).grid(row=0, column=1, sticky="ew", pady=2)
 
-        ttk.Label(form, text="X :").grid(row=1, column=0, sticky="w", pady=2)
+        ttk.Label(form, text="X:").grid(row=1, column=0, sticky="w", pady=2)
         ttk.Entry(form, textvariable=self.var_pt_x, width=15).grid(row=1, column=1, sticky="ew", pady=2)
 
-        ttk.Label(form, text="Y :").grid(row=2, column=0, sticky="w", pady=2)
+        ttk.Label(form, text="Y:").grid(row=2, column=0, sticky="w", pady=2)
         ttk.Entry(form, textvariable=self.var_pt_y, width=15).grid(row=2, column=1, sticky="ew", pady=2)
 
-        ttk.Button(form, text="Ajouter le point", command=self._add_point).grid(row=3, column=0, columnspan=2, pady=6, sticky="ew")
+        ttk.Button(form, text="Add point", command=self._add_point).grid(row=3, column=0, columnspan=2, pady=6, sticky="ew")
 
         self.list_points = tk.Listbox(tab, height=15)
         self.list_points.pack(fill=tk.BOTH, expand=True, pady=(8, 4))
-        ttk.Button(tab, text="Supprimer sélection", command=self._del_point).pack(fill=tk.X)
+        ttk.Button(tab, text="Delete selected", command=self._del_point).pack(fill=tk.X)
 
-    # --- Onglet 2 : Segments ---
+    # --- Tab 2: Segments ---
     def _build_tab_segments(self) -> None:
         tab = ttk.Frame(self.notebook, padding=10)
         self.notebook.add(tab, text="2. Segments")
 
-        form = ttk.LabelFrame(tab, text="Nouveau Segment2D", padding=8)
+        form = ttk.LabelFrame(tab, text="New Segment2D", padding=8)
         form.pack(fill=tk.X)
 
         self.cb_seg_p1 = ttk.Combobox(form, state="readonly")
@@ -136,200 +137,197 @@ class MechanismGUI:
         self.cb_seg_color = ttk.Combobox(form, values=COLORS, state="readonly")
         self.cb_seg_color.set("black")
 
-        ttk.Label(form, text="Point 1 :").grid(row=0, column=0, sticky="w", pady=2)
+        ttk.Label(form, text="Point 1:").grid(row=0, column=0, sticky="w", pady=2)
         self.cb_seg_p1.grid(row=0, column=1, sticky="ew", pady=2)
 
-        ttk.Label(form, text="Point 2 :").grid(row=1, column=0, sticky="w", pady=2)
+        ttk.Label(form, text="Point 2:").grid(row=1, column=0, sticky="w", pady=2)
         self.cb_seg_p2.grid(row=1, column=1, sticky="ew", pady=2)
 
-        ttk.Label(form, text="Couleur :").grid(row=2, column=0, sticky="w", pady=2)
+        ttk.Label(form, text="Color:").grid(row=2, column=0, sticky="w", pady=2)
         self.cb_seg_color.grid(row=2, column=1, sticky="ew", pady=2)
 
-        ttk.Button(form, text="Ajouter le segment", command=self._add_segment).grid(row=3, column=0, columnspan=2, pady=6, sticky="ew")
+        ttk.Button(form, text="Add segment", command=self._add_segment).grid(row=3, column=0, columnspan=2, pady=6, sticky="ew")
 
         self.list_segments = tk.Listbox(tab, height=15)
         self.list_segments.pack(fill=tk.BOTH, expand=True, pady=(8, 4))
-        ttk.Button(tab, text="Supprimer sélection", command=self._del_segment).pack(fill=tk.X)
+        ttk.Button(tab, text="Delete selected", command=self._del_segment).pack(fill=tk.X)
 
-    # --- Onglet 3 : Structures ---
+    # --- Tab 3: Structures ---
     def _build_tab_structures(self) -> None:
         tab = ttk.Frame(self.notebook, padding=10)
         self.notebook.add(tab, text="3. Structures")
 
-        form = ttk.LabelFrame(tab, text="Nouvelle Structure2D", padding=8)
+        form = ttk.LabelFrame(tab, text="New Structure2D", padding=8)
         form.pack(fill=tk.X)
 
-        self.var_st_name = tk.StringVar(value="Solide_1")
+        self.var_st_name = tk.StringVar(value="Body_1")
         self.cb_st_color = ttk.Combobox(form, values=COLORS, state="readonly")
         self.cb_st_color.set("royalblue")
 
-        ttk.Label(form, text="Nom :").grid(row=0, column=0, sticky="w", pady=2)
+        ttk.Label(form, text="Name:").grid(row=0, column=0, sticky="w", pady=2)
         ttk.Entry(form, textvariable=self.var_st_name).grid(row=0, column=1, sticky="ew", pady=2)
 
-        ttk.Label(form, text="Couleur :").grid(row=1, column=0, sticky="w", pady=2)
+        ttk.Label(form, text="Color:").grid(row=1, column=0, sticky="w", pady=2)
         self.cb_st_color.grid(row=1, column=1, sticky="ew", pady=2)
 
-        ttk.Label(form, text="Segments (Ctrl+clic) :").grid(row=2, column=0, columnspan=2, sticky="w", pady=(4, 2))
+        ttk.Label(form, text="Segments (Ctrl+click):").grid(row=2, column=0, columnspan=2, sticky="w", pady=(4, 2))
         self.lb_st_segs = tk.Listbox(form, selectmode=tk.MULTIPLE, height=5, exportselection=False)
         self.lb_st_segs.grid(row=3, column=0, columnspan=2, sticky="ew")
 
-        ttk.Button(form, text="Créer la structure", command=self._add_structure).grid(row=4, column=0, columnspan=2, pady=6, sticky="ew")
+        ttk.Button(form, text="Create structure", command=self._add_structure).grid(row=4, column=0, columnspan=2, pady=6, sticky="ew")
 
         self.list_structures = tk.Listbox(tab, height=10)
         self.list_structures.pack(fill=tk.BOTH, expand=True, pady=(8, 4))
-        ttk.Button(tab, text="Supprimer sélection", command=self._del_structure).pack(fill=tk.X)
+        ttk.Button(tab, text="Delete selected", command=self._del_structure).pack(fill=tk.X)
 
-    # --- Onglet 4 : Liaisons ---
-    def _build_tab_liaisons(self) -> None:
+    # --- Tab 4: Joints ---
+    def _build_tab_joints(self) -> None:
         tab = ttk.Frame(self.notebook, padding=10)
-        self.notebook.add(tab, text="4. Liaisons")
+        self.notebook.add(tab, text="4. Joints")
 
-        form = ttk.LabelFrame(tab, text="Nouvelle Liaison", padding=8)
+        form = ttk.LabelFrame(tab, text="New Joint", padding=8)
         form.pack(fill=tk.X)
 
         types = [
-            "LiaisonPivot2D",
-            "LiaisonGlissiere2D",
-            "LiaisonPivotGlissant2D",
-            "LiaisonEncastrement2D",
+            "RevoluteJoint2D",
+            "PrismaticJoint2D",
+            "PinSlotJoint2D",
+            "FixedJoint2D",
         ]
-        self.cb_liaison_type = ttk.Combobox(form, values=types, state="readonly")
-        self.cb_liaison_type.set("LiaisonPivot2D")
-        self.cb_liaison_type.bind("<<ComboboxSelected>>", lambda e: self._update_liaison_fields())
+        self.cb_joint_type = ttk.Combobox(form, values=types, state="readonly")
+        self.cb_joint_type.set("RevoluteJoint2D")
+        self.cb_joint_type.bind("<<ComboboxSelected>>", lambda e: self._update_joint_fields())
 
-        ttk.Label(form, text="Type :").grid(row=0, column=0, sticky="w", pady=2)
-        self.cb_liaison_type.grid(row=0, column=1, sticky="ew", pady=2)
+        ttk.Label(form, text="Type:").grid(row=0, column=0, sticky="w", pady=2)
+        self.cb_joint_type.grid(row=0, column=1, sticky="ew", pady=2)
 
-        self.lbl_l1 = ttk.Label(form, text="Structure 1 :")
+        self.lbl_l1 = ttk.Label(form, text="Structure 1:")
         self.cb_l_st1 = ttk.Combobox(form, state="readonly")
         self.lbl_l1.grid(row=1, column=0, sticky="w", pady=2)
         self.cb_l_st1.grid(row=1, column=1, sticky="ew", pady=2)
 
-        self.lbl_l2 = ttk.Label(form, text="Structure 2 :")
+        self.lbl_l2 = ttk.Label(form, text="Structure 2:")
         self.cb_l_st2 = ttk.Combobox(form, state="readonly")
         self.lbl_l2.grid(row=2, column=0, sticky="w", pady=2)
         self.cb_l_st2.grid(row=2, column=1, sticky="ew", pady=2)
 
-        self.lbl_l3 = ttk.Label(form, text="Point :")
+        self.lbl_l3 = ttk.Label(form, text="Point:")
         self.cb_l_pt1 = ttk.Combobox(form, state="readonly")
         self.lbl_l3.grid(row=3, column=0, sticky="w", pady=2)
         self.cb_l_pt1.grid(row=3, column=1, sticky="ew", pady=2)
 
-        self.lbl_l4 = ttk.Label(form, text="Angle bâti (deg) :")
+        self.lbl_l4 = ttk.Label(form, text="Ground angle (deg):")
         self.var_l_angle = tk.StringVar(value="0.0")
         self.entry_l_angle = ttk.Entry(form, textvariable=self.var_l_angle)
         self.cb_l_seg = ttk.Combobox(form, state="readonly")
         self.lbl_l4.grid(row=4, column=0, sticky="w", pady=2)
         self.entry_l_angle.grid(row=4, column=1, sticky="ew", pady=2)
 
-        ttk.Button(form, text="Ajouter la liaison", command=self._add_liaison).grid(row=5, column=0, columnspan=2, pady=6, sticky="ew")
+        ttk.Button(form, text="Add joint", command=self._add_joint).grid(row=5, column=0, columnspan=2, pady=6, sticky="ew")
 
-        self.list_liaisons = tk.Listbox(tab, height=11)
-        self.list_liaisons.pack(fill=tk.BOTH, expand=True, pady=(8, 4))
-        ttk.Button(tab, text="Supprimer sélection", command=self._del_liaison).pack(fill=tk.X)
+        self.list_joints = tk.Listbox(tab, height=11)
+        self.list_joints.pack(fill=tk.BOTH, expand=True, pady=(8, 4))
+        ttk.Button(tab, text="Delete selected", command=self._del_joint).pack(fill=tk.X)
 
-        self._update_liaison_fields()
+        self._update_joint_fields()
 
-    # --- Onglet 5 : Moteurs ---
+    # --- Tab 5: Motors ---
     def _build_tab_motors(self) -> None:
         tab = ttk.Frame(self.notebook, padding=10)
-        self.notebook.add(tab, text="5. Moteurs")
+        self.notebook.add(tab, text="5. Motors")
 
-        form = ttk.LabelFrame(tab, text="Nouveau Moteur", padding=8)
+        form = ttk.LabelFrame(tab, text="New Motor", padding=8)
         form.pack(fill=tk.X)
 
-        self.cb_mot_type = ttk.Combobox(form, values=["MotorRotatif2D", "MotorLinear2D"], state="readonly")
-        self.cb_mot_type.set("MotorRotatif2D")
+        self.cb_mot_type = ttk.Combobox(form, values=["RotaryMotor2D", "LinearMotor2D"], state="readonly")
+        self.cb_mot_type.set("RotaryMotor2D")
         self.cb_mot_type.bind("<<ComboboxSelected>>", lambda e: self._update_motor_fields())
 
-        ttk.Label(form, text="Type :").grid(row=0, column=0, sticky="w", pady=2)
+        ttk.Label(form, text="Type:").grid(row=0, column=0, sticky="w", pady=2)
         self.cb_mot_type.grid(row=0, column=1, sticky="ew", pady=2)
 
-        # Champs Rotatif
-        self.lbl_m_seg = ttk.Label(form, text="Segment moteur :")
+        # Rotary fields
+        self.lbl_m_seg = ttk.Label(form, text="Motor segment:")
         self.cb_m_seg = ttk.Combobox(form, state="readonly")
 
-        # Champs Linéaire
-        self.lbl_m_p1 = ttk.Label(form, text="Point 1 :")
+        # Linear fields
+        self.lbl_m_p1 = ttk.Label(form, text="Point 1:")
         self.cb_m_p1 = ttk.Combobox(form, state="readonly")
-        self.lbl_m_p2 = ttk.Label(form, text="Point 2 :")
+        self.lbl_m_p2 = ttk.Label(form, text="Point 2:")
         self.cb_m_p2 = ttk.Combobox(form, state="readonly")
 
-        # Vitesse & Bornes
-        self.lbl_m_vit = ttk.Label(form, text="Vitesse (rad/s) :")
-        self.var_m_vit = tk.StringVar(value="1.57")
-        self.entry_m_vit = ttk.Entry(form, textvariable=self.var_m_vit)
+        # Velocity & bounds
+        self.lbl_m_vel = ttk.Label(form, text="Velocity (rad/s):")
+        self.var_m_vel = tk.StringVar(value="1.57")
+        self.entry_m_vel = ttk.Entry(form, textvariable=self.var_m_vel)
 
-        self.lbl_m_min = ttk.Label(form, text="Course min (opt) :")
+        self.lbl_m_min = ttk.Label(form, text="Min stroke (opt):")
         self.var_m_min = tk.StringVar(value="")
         self.entry_m_min = ttk.Entry(form, textvariable=self.var_m_min)
 
-        self.lbl_m_max = ttk.Label(form, text="Course max (opt) :")
+        self.lbl_m_max = ttk.Label(form, text="Max stroke (opt):")
         self.var_m_max = tk.StringVar(value="")
         self.entry_m_max = ttk.Entry(form, textvariable=self.var_m_max)
 
-        self.btn_add_mot = ttk.Button(form, text="Ajouter le moteur", command=self._add_motor)
+        self.btn_add_mot = ttk.Button(form, text="Add motor", command=self._add_motor)
 
         self.list_motors = tk.Listbox(tab, height=11)
         self.list_motors.pack(fill=tk.BOTH, expand=True, pady=(8, 4))
-        ttk.Button(tab, text="Supprimer sélection", command=self._del_motor).pack(fill=tk.X)
+        ttk.Button(tab, text="Delete selected", command=self._del_motor).pack(fill=tk.X)
 
         self._update_motor_fields()
 
-    # --- Onglet 6 : Bati ---
-    def _build_tab_bati(self) -> None:
+    # --- Tab 6: Ground ---
+    def _build_tab_ground(self) -> None:
         tab = ttk.Frame(self.notebook, padding=10)
-        self.notebook.add(tab, text="6. Bati")
+        self.notebook.add(tab, text="6. Ground")
 
-        form = ttk.LabelFrame(tab, text="Nouveau bati", padding=8)
+        form = ttk.LabelFrame(tab, text="New Ground", padding=8)
         form.pack(fill=tk.X)
 
-        self.var_st_name = tk.StringVar(value="Bati")
+        self.var_st_name = tk.StringVar(value="Ground")
         self.cb_st_color = ttk.Combobox(form, values=COLORS, state="readonly")
         self.cb_st_color.set("black")
 
-        ttk.Label(form, text="Nom :").grid(row=0, column=0, sticky="w", pady=2)
+        ttk.Label(form, text="Name:").grid(row=0, column=0, sticky="w", pady=2)
         ttk.Entry(form, textvariable=self.var_st_name).grid(row=0, column=1, sticky="ew", pady=2)
 
-        ttk.Label(form, text="Couleur :").grid(row=1, column=0, sticky="w", pady=2)
+        ttk.Label(form, text="Color:").grid(row=1, column=0, sticky="w", pady=2)
         self.cb_st_color.grid(row=1, column=1, sticky="ew", pady=2)
 
-        ttk.Label(form, text="Segments (Ctrl+clic) :").grid(row=2, column=0, columnspan=2, sticky="w", pady=(4, 2))
+        ttk.Label(form, text="Segments (Ctrl+click):").grid(row=2, column=0, columnspan=2, sticky="w", pady=(4, 2))
         self.lb_st_segs = tk.Listbox(form, selectmode=tk.MULTIPLE, height=5, exportselection=False)
         self.lb_st_segs.grid(row=3, column=0, columnspan=2, sticky="ew")
 
-        ttk.Button(form, text="Créer le bati", command=self._add_bati).grid(row=4, column=0, columnspan=2, pady=6, sticky="ew")
+        ttk.Button(form, text="Create ground", command=self._add_ground).grid(row=4, column=0, columnspan=2, pady=6, sticky="ew")
 
-        #self.list_bati = tk.Listbox(tab, height=10)
-        #self.list_bati.pack(fill=tk.BOTH, expand=True, pady=(8, 4))
-        ttk.Button(tab, text="Supprimer sélection", command=self._del_bati).pack(fill=tk.X)
-
+        ttk.Button(tab, text="Delete selected", command=self._del_ground).pack(fill=tk.X)
 
     # =========================================================================
-    # LOGIQUE DE MISE À JOUR DES CHAMPS DYNAMIQUES
+    # DYNAMIC FIELD UPDATES
     # =========================================================================
-    def _update_liaison_fields(self) -> None:
-        ltype = self.cb_liaison_type.get()
+    def _update_joint_fields(self) -> None:
+        jtype = self.cb_joint_type.get()
         self.cb_l_st2.grid_remove()
         self.lbl_l2.grid_remove()
         self.entry_l_angle.grid_remove()
         self.cb_l_seg.grid_remove()
         self.lbl_l4.grid_remove()
 
-        if ltype in ("LiaisonPivot2D", "LiaisonEncastrement2D"):
-            self.lbl_l1.config(text="Structure 1 :")
-            self.lbl_l2.config(text="Structure 2 :")
+        if jtype in ("RevoluteJoint2D", "FixedJoint2D"):
+            self.lbl_l1.config(text="Structure 1:")
+            self.lbl_l2.config(text="Structure 2:")
             self.lbl_l2.grid(row=2, column=0, sticky="w", pady=2)
             self.cb_l_st2.grid(row=2, column=1, sticky="ew", pady=2)
-            self.lbl_l3.config(text="Point commun :")
+            self.lbl_l3.config(text="Shared point:")
 
-        elif ltype in ("LiaisonGlissiere2D", "LiaisonPivotGlissant2D"):
-            self.lbl_l1.config(text="Structure rail :")
-            self.lbl_l2.config(text="Structure mobile :")
+        elif jtype in ("PrismaticJoint2D", "PinSlotJoint2D"):
+            self.lbl_l1.config(text="Rail structure:")
+            self.lbl_l2.config(text="Moving structure:")
             self.lbl_l2.grid(row=2, column=0, sticky="w", pady=2)
             self.cb_l_st2.grid(row=2, column=1, sticky="ew", pady=2)
-            self.lbl_l3.config(text="Point coulissant :")
-            self.lbl_l4.config(text="Segment rail :")
+            self.lbl_l3.config(text="Sliding point:")
+            self.lbl_l4.config(text="Guide segment:")
             self.lbl_l4.grid(row=4, column=0, sticky="w", pady=2)
             self.cb_l_seg.grid(row=4, column=1, sticky="ew", pady=2)
 
@@ -338,28 +336,28 @@ class MechanismGUI:
             self.lbl_m_seg, self.cb_m_seg,
             self.lbl_m_p1, self.cb_m_p1,
             self.lbl_m_p2, self.cb_m_p2,
-            self.lbl_m_vit, self.entry_m_vit,
+            self.lbl_m_vel, self.entry_m_vel,
             self.lbl_m_min, self.entry_m_min,
             self.lbl_m_max, self.entry_m_max,
             self.btn_add_mot,
         ):
             w.grid_remove()
 
-        if self.cb_mot_type.get() == "MotorRotatif2D":
+        if self.cb_mot_type.get() == "RotaryMotor2D":
             self.lbl_m_seg.grid(row=1, column=0, sticky="w", pady=2)
             self.cb_m_seg.grid(row=1, column=1, sticky="ew", pady=2)
-            self.lbl_m_vit.config(text="Vitesse (rad/s) :")
-            self.lbl_m_vit.grid(row=2, column=0, sticky="w", pady=2)
-            self.entry_m_vit.grid(row=2, column=1, sticky="ew", pady=2)
+            self.lbl_m_vel.config(text="Velocity (rad/s):")
+            self.lbl_m_vel.grid(row=2, column=0, sticky="w", pady=2)
+            self.entry_m_vel.grid(row=2, column=1, sticky="ew", pady=2)
             self.btn_add_mot.grid(row=3, column=0, columnspan=2, pady=6, sticky="ew")
         else:
             self.lbl_m_p1.grid(row=1, column=0, sticky="w", pady=2)
             self.cb_m_p1.grid(row=1, column=1, sticky="ew", pady=2)
             self.lbl_m_p2.grid(row=2, column=0, sticky="w", pady=2)
             self.cb_m_p2.grid(row=2, column=1, sticky="ew", pady=2)
-            self.lbl_m_vit.config(text="Vitesse (u/s) :")
-            self.lbl_m_vit.grid(row=3, column=0, sticky="w", pady=2)
-            self.entry_m_vit.grid(row=3, column=1, sticky="ew", pady=2)
+            self.lbl_m_vel.config(text="Velocity (u/s):")
+            self.lbl_m_vel.grid(row=3, column=0, sticky="w", pady=2)
+            self.entry_m_vel.grid(row=3, column=1, sticky="ew", pady=2)
             self.lbl_m_min.grid(row=4, column=0, sticky="w", pady=2)
             self.entry_m_min.grid(row=4, column=1, sticky="ew", pady=2)
             self.lbl_m_max.grid(row=5, column=0, sticky="w", pady=2)
@@ -383,13 +381,13 @@ class MechanismGUI:
             self.lb_st_segs.insert(tk.END, s)
 
     # =========================================================================
-    # ACTIONS D'AJOUT / SUPPRESSION
+    # ADD / DELETE ACTIONS
     # =========================================================================
     def _add_point(self) -> None:
         try:
             name = self.var_pt_name.get().strip()
             if not name or name in self.points:
-                raise ValueError("Nom de point vide ou déjà utilisé.")
+                raise ValueError("Point name is empty or already in use.")
             x = float(self.var_pt_x.get())
             y = float(self.var_pt_y.get())
             self.points[name] = Point2D(x, y, name=name)
@@ -398,7 +396,7 @@ class MechanismGUI:
             self._refresh_selectors()
             self._redraw_preview()
         except Exception as e:
-            messagebox.showerror("Erreur Point", str(e))
+            messagebox.showerror("Point Error", str(e))
 
     def _del_point(self) -> None:
         sel = self.list_points.curselection()
@@ -415,16 +413,16 @@ class MechanismGUI:
         try:
             n1, n2 = self.cb_seg_p1.get(), self.cb_seg_p2.get()
             if not n1 or not n2:
-                raise ValueError("Sélectionnez deux points.")
+                raise ValueError("Select two points.")
             seg = Segment2D(self.points[n1], self.points[n2], color=self.cb_seg_color.get())
             if seg.name in self.segments:
-                raise ValueError("Ce segment existe déjà.")
+                raise ValueError("This segment already exists.")
             self.segments[seg.name] = seg
-            self.list_segments.insert(tk.END, f"{seg.name} (L={seg.longeur:.2f})")
+            self.list_segments.insert(tk.END, f"{seg.name} (L={seg.length:.2f})")
             self._refresh_selectors()
             self._redraw_preview()
         except Exception as e:
-            messagebox.showerror("Erreur Segment", str(e))
+            messagebox.showerror("Segment Error", str(e))
 
     def _del_segment(self) -> None:
         sel = self.list_segments.curselection()
@@ -440,19 +438,19 @@ class MechanismGUI:
         try:
             name = self.var_st_name.get().strip()
             if not name or name in self.structures:
-                raise ValueError("Nom de structure vide ou déjà utilisé.")
+                raise ValueError("Structure name is empty or already in use.")
             indices = self.lb_st_segs.curselection()
             if not indices:
-                raise ValueError("Sélectionnez au moins un segment.")
+                raise ValueError("Select at least one segment.")
             seg_keys = list(self.segments.keys())
             selected_segs = [self.segments[seg_keys[i]] for i in indices]
             st = Structure2D(*selected_segs, name=name, color=self.cb_st_color.get())
             self.structures[name] = st
-            self.list_structures.insert(tk.END, f"{name} : {[s.name for s in selected_segs]}")
+            self.list_structures.insert(tk.END, f"{name}: {[s.name for s in selected_segs]}")
             self._refresh_selectors()
             self._redraw_preview()
         except Exception as e:
-            messagebox.showerror("Erreur Structure", str(e))
+            messagebox.showerror("Structure Error", str(e))
 
     def _del_structure(self) -> None:
         sel = self.list_structures.curselection()
@@ -464,74 +462,74 @@ class MechanismGUI:
         self._refresh_selectors()
         self._redraw_preview()
 
-    def _add_liaison(self) -> None:
+    def _add_joint(self) -> None:
         try:
-            ltype = self.cb_liaison_type.get()
+            jtype = self.cb_joint_type.get()
             st1 = self.structures[self.cb_l_st1.get()]
             pt1 = self.points[self.cb_l_pt1.get()]
 
-            if ltype == "Bati2D":
+            if jtype == "Ground2D":
                 ang = radians(float(self.var_l_angle.get()))
-                liaison = Bati2D(st1, pt1, orientation=ang)
-                desc = f"Bâti : {st1.name} en {pt1.name}"
-            elif ltype == "LiaisonPivot2D":
+                joint = Ground2D(st1, pt1, orientation=ang)
+                desc = f"Ground: {st1.name} at {pt1.name}"
+            elif jtype == "RevoluteJoint2D":
                 st2 = self.structures[self.cb_l_st2.get()]
-                liaison = LiaisonPivot2D(st1, st2, point1=pt1)
-                desc = f"Pivot : {st1.name} / {st2.name} en {pt1.name}"
-            elif ltype == "LiaisonEncastrement2D":
+                joint = RevoluteJoint2D(st1, st2, point1=pt1)
+                desc = f"Revolute: {st1.name} / {st2.name} at {pt1.name}"
+            elif jtype == "FixedJoint2D":
                 st2 = self.structures[self.cb_l_st2.get()]
-                liaison = LiaisonEncastrement2D(st1, st2, point1=pt1)
-                desc = f"Encastrement : {st1.name} / {st2.name} en {pt1.name}"
-            elif ltype == "LiaisonGlissiere2D":
+                joint = FixedJoint2D(st1, st2, point1=pt1)
+                desc = f"Fixed: {st1.name} / {st2.name} at {pt1.name}"
+            elif jtype == "PrismaticJoint2D":
                 st2 = self.structures[self.cb_l_st2.get()]
                 seg = self.segments[self.cb_l_seg.get()]
-                liaison = LiaisonGlissiere2D(st1, st2, seg, point_coulissant=pt1)
-                desc = f"Glissière : {st2.name} sur {seg.name} (pt {pt1.name})"
+                joint = PrismaticJoint2D(st1, st2, seg, sliding_point=pt1)
+                desc = f"Prismatic: {st2.name} on {seg.name} (pt {pt1.name})"
             else:
                 st2 = self.structures[self.cb_l_st2.get()]
                 seg = self.segments[self.cb_l_seg.get()]
-                liaison = LiaisonPivotGlissant2D(st1, st2, seg, point_coulissant=pt1)
-                desc = f"Pivot-Glissant : {st2.name} sur {seg.name} (pt {pt1.name})"
+                joint = PinSlotJoint2D(st1, st2, seg, sliding_point=pt1)
+                desc = f"Pin-Slot: {st2.name} on {seg.name} (pt {pt1.name})"
 
-            self.liaisons.append((desc, liaison))
-            self.list_liaisons.insert(tk.END, desc)
+            self.joints.append((desc, joint))
+            self.list_joints.insert(tk.END, desc)
             self._redraw_preview()
         except Exception as e:
-            messagebox.showerror("Erreur Liaison", str(e))
+            messagebox.showerror("Joint Error", str(e))
 
-    def _del_liaison(self) -> None:
-        sel = self.list_liaisons.curselection()
+    def _del_joint(self) -> None:
+        sel = self.list_joints.curselection()
         if not sel:
             return
-        self.liaisons.pop(sel[0])
-        self.list_liaisons.delete(sel[0])
+        self.joints.pop(sel[0])
+        self.list_joints.delete(sel[0])
         self._redraw_preview()
 
     def _add_motor(self) -> None:
         try:
             mtype = self.cb_mot_type.get()
-            vit = float(self.var_m_vit.get())
-            if mtype == "MotorRotatif2D":
+            vel = float(self.var_m_vel.get())
+            if mtype == "RotaryMotor2D":
                 seg = self.segments[self.cb_m_seg.get()]
-                u = seg.vector_director
+                u = seg.direction_vector
                 ang_init = atan2(u[1], u[0])
-                mot = MotorRotatif2D(seg, angle_initial=ang_init, vitesse_angulaire=vit)
-                desc = f"Rotatif sur {seg.name} (ω={vit:.2f} rad/s)"
+                mot = RotaryMotor2D(seg, initial_angle=ang_init, angular_velocity=vel)
+                desc = f"Rotary on {seg.name} (ω={vel:.2f} rad/s)"
             else:
                 p1 = self.points[self.cb_m_p1.get()]
                 p2 = self.points[self.cb_m_p2.get()]
                 c_min = float(self.var_m_min.get()) if self.var_m_min.get().strip() else None
                 c_max = float(self.var_m_max.get()) if self.var_m_max.get().strip() else None
-                mot = MotorLinear2D(p1, p2, vitesse_lineaire=vit, course_min=c_min, course_max=c_max)
-                mot.course_min = c_min
-                mot.course_max = c_max
-                desc = f"Linéaire {p1.name}-{p2.name} (v={vit:.2f})"
+                mot = LinearMotor2D(p1, p2, linear_velocity=vel, min_length=c_min, max_length=c_max)
+                mot.min_length = c_min
+                mot.max_length = c_max
+                desc = f"Linear {p1.name}-{p2.name} (v={vel:.2f})"
 
             self.motors.append((desc, mot))
             self.list_motors.insert(tk.END, desc)
             self._redraw_preview()
         except Exception as e:
-            messagebox.showerror("Erreur Moteur", str(e))
+            messagebox.showerror("Motor Error", str(e))
 
     def _del_motor(self) -> None:
         sel = self.list_motors.curselection()
@@ -541,43 +539,43 @@ class MechanismGUI:
         self.list_motors.delete(sel[0])
         self._redraw_preview()
 
-    def _add_bati(self) -> None:
+    def _add_ground(self) -> None:
         try:
             name = self.var_st_name.get().strip()
-            if not name or name in self.bati:
-                raise ValueError("Nom de structure vide ou déjà utilisé.")
+            if not name or name in self.ground:
+                raise ValueError("Ground name is empty or already in use.")
             indices = self.lb_st_segs.curselection()
             if not indices:
-                raise ValueError("Sélectionnez au moins un segment.")
+                raise ValueError("Select at least one segment.")
             seg_keys = list(self.segments.keys())
             selected_segs = [self.segments[seg_keys[i]] for i in indices]
             st = Structure2D(*selected_segs, name=name, color=self.cb_st_color.get())
-            self.bati = st
+            self.ground = st
             self._refresh_selectors()
             self._redraw_preview()
         except Exception as e:
-            messagebox.showerror("Erreur Structure", str(e))
+            messagebox.showerror("Structure Error", str(e))
 
-    def _del_bati(self) -> None:
+    def _del_ground(self) -> None:
         if not sel:
             return
-        self.bati = None
+        self.ground = None
         self._refresh_selectors()
         self._redraw_preview()
 
     # =========================================================================
-    # PRÉVISUALISATION ET ANIMATION
+    # PREVIEW AND ANIMATION
     # =========================================================================
     def _redraw_preview(self) -> None:
         self.ax.clear()
         self.ax.grid(True, linestyle="--", alpha=0.5)
         self.ax.set_aspect("equal", adjustable="box")
 
-        # Dessin bati
-        if self.bati is not None:
-            self.bati.draw(self.ax) 
+        # Draw ground
+        if self.ground is not None:
+            self.ground.draw(self.ax)
 
-        # Dessin des structures ou segments isolés
+        # Draw structures or standalone segments
         if self.structures:
             for st in self.structures.values():
                 st.draw(self.ax)
@@ -585,39 +583,39 @@ class MechanismGUI:
             for seg in self.segments.values():
                 seg.draw(self.ax)
 
-        # Dessin des liaisons
-        for _, liaison in self.liaisons:
-            liaison.draw(self.ax)
+        # Draw joints
+        for _, joint in self.joints:
+            joint.draw(self.ax)
 
-        # Dessin des points et de leurs noms
+        # Draw points and their labels
         for name, pt in self.points.items():
             self.ax.plot(pt.x, pt.y, "ko", markersize=4)
             self.ax.annotate(name, (pt.x, pt.y), textcoords="offset points", xytext=(6, 6))
 
-        # Mise à jour du statut cinématique si le mécanisme est assemblable
-        if self.structures and self.liaisons:
+        # Update kinematic status if the mechanism can be assembled
+        if self.structures and self.joints:
             try:
-                meca = Mechanism(
-                    self.bati,
+                mechanism = Mechanism(
+                    self.ground,
                     list(self.structures.values()),
-                    [l for _, l in self.liaisons],
+                    [j for _, j in self.joints],
                     [m for _, m in self.motors],
                 )
-                self.lbl_statut.config(text=f"Statut : {meca.state.name}")
+                self.lbl_status.config(text=f"Status: {mechanism.state.name}")
             except Exception:
-                self.lbl_statut.config(text="Statut : Incomplet")
+                self.lbl_status.config(text="Status: Incomplete")
         else:
-            self.lbl_statut.config(text="Statut : -")
+            self.lbl_status.config(text="Status: -")
 
         self.ax.autoscale()
         self.ax.margins(0.2)
         self.canvas.draw()
 
     def _start_animation(self) -> None:
-        if not self.structures or not self.liaisons or not self.motors or self.bati is None:
+        if not self.structures or not self.joints or not self.motors or self.ground is None:
             messagebox.showwarning(
-                "Mécanisme incomplet",
-                "Il faut au moins une structure, une liaison, un moteur et un bati pour lancer l'animation.",
+                "Incomplete Mechanism",
+                "At least one structure, one joint, one motor, and a ground are required to start the animation.",
             )
             return
 
@@ -626,17 +624,17 @@ class MechanismGUI:
             dt = float(self.var_dt.get())
             frames = int(self.var_frames.get())
 
-            self.meca = Mechanism(
-                bati = self.bati,
+            self.mechanism = Mechanism(
+                ground=self.ground,
                 structures=list(self.structures.values()),
-                liaisons=[l for _, l in self.liaisons],
+                joints=[j for _, j in self.joints],
                 motors=[m for _, m in self.motors],
             )
             self._is_paused = False
-            self.anim = self.meca.animate(self.ax, dt=dt, frames=frames, repeat=True)
+            self.anim = self.mechanism.animate(self.ax, dt=dt, frames=frames, repeat=True)
             self.canvas.draw()
         except Exception as e:
-            messagebox.showerror("Erreur d'animation", str(e))
+            messagebox.showerror("Animation Error", str(e))
 
     def _toggle_pause(self) -> None:
         if self.anim is None:
@@ -653,24 +651,24 @@ class MechanismGUI:
             self.anim.event_source.stop()
             self.anim = None
 
-        # Restauration des positions initiales des points
+        # Restore initial point positions
         for name, (x0, y0) in self.initial_coords.items():
             if name in self.points:
                 self.points[name].x = x0
                 self.points[name].y = y0
 
-        # Réinitialisation des consignes initiales des moteurs
+        # Reset motor targets to initial values
         for _, mot in self.motors:
-            if isinstance(mot, MotorRotatif2D):
-                u = mot.segment.vector_director
+            if isinstance(mot, RotaryMotor2D):
+                u = mot.segment.direction_vector
                 mot.set_target(atan2(u[1], u[0]))
-            elif isinstance(mot, MotorLinear2D):
+            elif isinstance(mot, LinearMotor2D):
                 mot.set_target(mot.point1.distance(mot.point2))
 
         self._redraw_preview()
 
     # =========================================================================
-    # EXEMPLE PRÉ-REMPLI & RÉINITIALISATION
+    # PRELOADED EXAMPLE & RESET
     # =========================================================================
     def _clear_all(self) -> None:
         if self.anim is not None:
@@ -680,10 +678,10 @@ class MechanismGUI:
         self.initial_coords.clear()
         self.segments.clear()
         self.structures.clear()
-        self.liaisons.clear()
+        self.joints.clear()
         self.motors.clear()
 
-        for lb in (self.list_points, self.list_segments, self.list_structures, self.list_liaisons, self.list_motors):
+        for lb in (self.list_points, self.list_segments, self.list_structures, self.list_joints, self.list_motors):
             lb.delete(0, tk.END)
 
         self._refresh_selectors()
@@ -692,7 +690,7 @@ class MechanismGUI:
     def _load_example(self) -> None:
         self._clear_all()
 
-        # Points (Bielle-Manivelle)
+        # Points (Crank-Slider)
         for name, x, y in [("O", 0.0, 0.0), ("A", 0.0, 2.0), ("B", 4.0, 0.0), ("R", 8.0, 0.0)]:
             self.points[name] = Point2D(x, y, name=name)
             self.initial_coords[name] = (x, y)
@@ -702,36 +700,36 @@ class MechanismGUI:
         for p1, p2, col in [("O", "R", "black"), ("O", "A", "royalblue"), ("A", "B", "crimson")]:
             seg = Segment2D(self.points[p1], self.points[p2], color=col)
             self.segments[seg.name] = seg
-            self.list_segments.insert(tk.END, f"{seg.name} (L={seg.longeur:.2f})")
+            self.list_segments.insert(tk.END, f"{seg.name} (L={seg.length:.2f})")
 
         # Structures
         for st_name, seg_name, col in [
-            ("Bati", "[O R]", "black"),
-            ("Manivelle", "[O A]", "royalblue"),
-            ("Bielle", "[A B]", "crimson"),
+            ("Ground", "[O R]", "black"),
+            ("Crank", "[O A]", "royalblue"),
+            ("ConnectingRod", "[A B]", "crimson"),
         ]:
             st = Structure2D(self.segments[seg_name], name=st_name, color=col)
             self.structures[st_name] = st
-            self.list_structures.insert(tk.END, f"{st_name} : ['{seg_name}']")
+            self.list_structures.insert(tk.END, f"{st_name}: ['{seg_name}']")
 
-        # Liaisons
-        bati = self.structures["Bati"]
-        manivelle = self.structures["Manivelle"]
-        bielle = self.structures["Bielle"]
+        # Joints
+        ground_st = self.structures["Ground"]
+        crank = self.structures["Crank"]
+        connecting_rod = self.structures["ConnectingRod"]
 
-        liaisons_demo = [
-            ("Bâti : Bati en R", Bati2D(bati, self.points["R"], orientation=pi / 4)),
-            ("Pivot : Bati / Manivelle en O", LiaisonPivot2D(bati, manivelle, point1=self.points["O"])),
-            ("Pivot : Manivelle / Bielle en A", LiaisonPivot2D(manivelle, bielle, point1=self.points["A"])),
-            ("Pivot-Glissant : Bielle sur [O R] (pt B)", LiaisonPivotGlissant2D(bati, bielle, self.segments["[O R]"], point_coulissant=self.points["B"])),
+        demo_joints = [
+            ("Ground: Ground at R", Ground2D(ground_st, self.points["R"], orientation=pi / 4)),
+            ("Revolute: Ground / Crank at O", RevoluteJoint2D(ground_st, crank, point1=self.points["O"])),
+            ("Revolute: Crank / ConnectingRod at A", RevoluteJoint2D(crank, connecting_rod, point1=self.points["A"])),
+            ("Pin-Slot: ConnectingRod on [O R] (pt B)", PinSlotJoint2D(ground_st, connecting_rod, self.segments["[O R]"], sliding_point=self.points["B"])),
         ]
-        for desc, l in liaisons_demo:
-            self.liaisons.append((desc, l))
-            self.list_liaisons.insert(tk.END, desc)
+        for desc, j in demo_joints:
+            self.joints.append((desc, j))
+            self.list_joints.insert(tk.END, desc)
 
-        # Moteur
-        mot = MotorRotatif2D(self.segments["[O A]"], angle_initial=pi / 2, vitesse_angulaire=pi / 2)
-        desc_m = "Rotatif sur [O A] (ω=1.57 rad/s)"
+        # Motor
+        mot = RotaryMotor2D(self.segments["[O A]"], initial_angle=pi / 2, angular_velocity=pi / 2)
+        desc_m = "Rotary on [O A] (ω=1.57 rad/s)"
         self.motors.append((desc_m, mot))
         self.list_motors.insert(tk.END, desc_m)
 

@@ -1,30 +1,36 @@
+"""Global constants, enumerations, and color palettes for 2D kinematic simulation."""
+
 from math import log10
 from typing import Literal
 import matplotlib.colors as mcolor
 from enum import IntEnum, StrEnum
 
-### CONSTANTE ###
+### CONSTANTS ###
 DISTANCE_UNIT: str = "m"
 TOLERANCE: float = 1e-10
 DECIMAL: int = int(abs(log10(TOLERANCE)))
-# RAYON_LAISON: float = 5
-RAYON_LAISON: float = 0.2
+JOINT_RADIUS: float = 0.2
 
-### Statut system ###
-class Statut(StrEnum):
+### System status ###
+class SystemStatus(StrEnum):
+    """Mobility classification of a planar mechanism from Grübler's criterion."""
+
     HYPERSTATIC = "hyperstatic"
     ISOSTATIC = "isostatic"
     HYPOSTATIC = "hypostatic"
 
 ### Z-ORDER ###
-class Zorder(IntEnum):
+class ZOrder(IntEnum):
+    """Matplotlib rendering z-order layers for mechanism components."""
+
     STRUCTURE = 3
-    LIAISON = 4
-    SEGMENT_LIAISON = 5
+    JOINT = 4
+    JOINT_SEGMENT = 5
 
 
 ### COLORS Matplotlib ###
 class Colors(StrEnum):
+    """CSS4 named colors supported by Matplotlib."""
     ALICEBLUE = "aliceblue"
     ANTIQUEWHITE = "antiquewhite"
     AQUA = "aqua"
