@@ -23,18 +23,17 @@ from .joints import (
 from .motors import Motor, MotorLinear2D, MotorRotatif2D
 
 KINEMATICS_VALUE = Literal["p", "v", "a"]
-
 VECTORS_VALUE = Literal["v", "a"]
-
 LIAISON_VALUE = Literal["centre", "angle", "course"]
-
 MOTORS_VALUE = Literal[
     "target_angle", "actual_angle", "target_length", "actual_length", "vitesse"
 ]
 
 COMPOSANTE = Literal["x", "y", "norm"]
+COLOR_COMPOSANTE = {"x": Colors.RED, "y": Colors.GREEN, "norm": Colors.BLACK}
 
 ALL = Literal["all"]
+
 
 
 class Mechanism:
@@ -111,6 +110,7 @@ class Mechanism:
         self._vectors_points: tuple[Point2D] | None
         self._vectors_values: tuple[VECTORS_VALUE] | None
         self._vectors_composantes: tuple[COMPOSANTE] | None
+        self._vectors_scales: tuple[float, float] = (0.0, 0.0)
 
         # Dictionnaire stockant les valeurs cinématiques des points mobiles
         self._history: dict[
@@ -432,10 +432,10 @@ class Mechanism:
 
     ### Gestion de l'affichage ###
 
-    def draw(self, ax: plt.Axes, rayon_liaison: float | None = None) -> plt.Axes:
+    def draw(self, ax: plt.Axes, rayon_liaison: float | None = None, from_animate: bool = False) -> plt.Axes:
         rayon_liaison = rayon_liaison or self.rayon_liaison
 
-        for i, structure in enumerate(self.structures):
+        for structure in self.structures:
             structure.draw(ax)
 
         self.bati.draw(ax)
@@ -443,13 +443,25 @@ class Mechanism:
         for liaison in self.liaisons:
             liaison.draw(ax, rayon_liaison)
 
+        if self._label_points:
+            self._draw_labels(ax)
+
+
+        if self._vectors_points:
+            self._draw_vectors(
+                ax,
+                points=self._vectors_points,
+                scale_v= self._vectors_scales[0],
+                scale_a= self._vectors_scales[1]
+            )
+
         # Affichage de l'alerte si la position n'est pas résolvable
         if not self.is_solved:
             self._draw_error_badge(ax)
 
         return ax
 
-    def _draw_error_badge(self, ax: plt.Axes) -> None:
+    def _draw_error_badge(self, ax: plt.Axes) -> plt.Axes:
         # 1. Icône triangle d'avertissement (coordonnées normalisées 0..1 sur l'axe)
         ax.text(
             0.04,
@@ -499,9 +511,158 @@ class Mechanism:
             },
         )
 
-    def _draw_labels(self, ax: plt.Axes) -> plt.Axes: ...
+        return ax
 
-    def _draw_vectors(self, ax: plt.Axes) -> plt.Axes: ...
+    def _draw_labels(self, ax: plt.Axes) -> plt.Axes:
+        """Affiche les noms des points et des structures sur le schéma."""
+        
+        for label in self._label_points : 
+            if isinstance(label, Point2D): 
+                if label.name : 
+                    ax.annotate(
+                        label.name,
+                        xy=(label.x, label.y),
+                        xytext=(5, 5),
+                        textcoords="offset points",
+                        fontsize=9,
+                        fontweight="bold",
+                        color="#222222",
+                        zorder=50,
+                    )
+            elif isinstance(label, Structure2D): 
+                if label.name and len(label.points) > 0 :
+                    gx = float(np.mean([p.x for p in label.points]))
+                    gy = float(np.mean([p.y for p in label.points]))
+                    ax.annotate(
+                        label.name,
+                        xy=(gx, gy),
+                        xytext=(0, -12),
+                        textcoords="offset points",
+                        ha="center",
+                        fontsize=8.5,
+                        fontstyle="italic",
+                        color=label.color,
+                        bbox={
+                            "boxstyle": "round,pad=0.2",
+                            "facecolor": "white",
+                            "edgecolor": label.color,
+                            "alpha": 0.85,
+                        },
+                        zorder=45,
+                    )
+            else : 
+                raise TypeError(f'{label} n\'est pas un Point2D ou une Structure2D')
+
+        return ax
+
+    def _compute_vector_scales(self, target_ratio: float = 1) -> tuple[float, float]:
+        """Calcule les facteurs d'échelle visuels (scale_v, scale_a) d'après l'emprise du mécanisme."""
+        longueurs = [seg.longeur for st in self.structures for seg in st.segments]
+        longueurs.extend(seg.longeur for seg in self.bati.bati.segments)
+        ref_size = max(longueurs) if longueurs else 1.0
+        max_arrow_len = target_ratio * ref_size
+
+        if len(self._history["t"]) > 0 and len(self.points_mobiles) > 0:
+            all_vel = np.concatenate(
+                [np.asarray(self._history["v"][id(p)]) for p in self._vectors_points],
+                axis=0,
+            )
+            all_acc = np.concatenate(
+                [np.asarray(self._history["a"][id(p)]) for p in self._vectors_points],
+                axis=0,
+            )
+            max_v = float(np.max(np.linalg.norm(all_vel, axis=1)))
+            max_a = float(np.max(np.linalg.norm(all_acc, axis=1)))
+        else:
+            max_v = float(np.max(np.linalg.norm(self.X_dot.reshape(-1, 2), axis=1))) if len(self.X_dot) > 0 else 0.0
+            max_a = float(np.max(np.linalg.norm(self.X_ddot.reshape(-1, 2), axis=1))) if len(self.X_ddot) > 0 else 0.0
+
+        scale_v = (max_arrow_len / max_v) if max_v > 1e-12 else 0.0
+        scale_a = (max_arrow_len / max_a) if max_a > 1e-12 else 0.0
+
+        return scale_v, scale_a
+    
+    def _draw_vectors(
+        self,
+        ax: plt.Axes,
+        points: Sequence[Point2D],
+        scale_v: float = 0.0,
+        scale_a: float = 0.0,
+    ) -> plt.Axes:
+        """Trace les vecteurs vitesse et/ou accélération sur les points sélectionnés."""
+        if scale_v == 0.0 or scale_a == 0.0:
+            auto_sv, auto_sa = self._compute_vector_scales()
+            scale_v = auto_sv if scale_v == 0.0 else scale_v
+            scale_a = auto_sa if scale_a == 0.0 else scale_a
+
+        show_v = "v" in self._vectors_values
+        show_a = "a" in self._vectors_values
+
+        for pt in points:
+            nom = pt.name or "P"
+            if show_v and scale_v > 0.0:
+                vel = self.get_velocity(pt)
+                if np.linalg.norm(vel) > 1e-9:
+                    end_v = pt.array + scale_v * vel
+                    xy_by_c = {
+                        'x': (end_v[0], pt.y),
+                        'y': (pt.x, end_v[1]),
+                        'norm': (end_v[0], end_v[1]),
+                    }
+                    for c in self._vectors_composantes:
+                        ax.annotate(
+                            "",
+                            xy=xy_by_c[c],
+                            xytext=(pt.x, pt.y),
+                            arrowprops={
+                                "arrowstyle": "->,head_width=0.35,head_length=0.45",
+                                "color": "darkorange",
+                                "lw": 1.8,
+                            },
+                            zorder=60,
+                        )
+                        ax.text(
+                            end_v[0],
+                            end_v[1],
+                            f"$\\vec{{v}}_{{{nom}}}$",
+                            color="darkorange",
+                            fontsize=9,
+                            fontweight="bold",
+                            zorder=61,
+                        )
+
+            if show_a and scale_a > 0.0:
+                acc = self.get_acceleration(pt)
+                if np.linalg.norm(acc) > 1e-9:
+                    end_a = pt.array + scale_a * acc
+                    xy_by_c = {
+                        'x': (end_a[0], pt.y),
+                        'y': (pt.x, end_a[1]),
+                        'norm': (end_a[0], end_a[1]),
+                    }
+                    for c in self._vectors_composantes:
+                        ax.annotate(
+                            "",
+                            xy=xy_by_c[c],
+                            xytext=(pt.x, pt.y),
+                            arrowprops={
+                                "arrowstyle": "->,head_width=0.35,head_length=0.45",
+                                "color": "crimson",
+                                "lw": 1.8,
+                            },
+                            zorder=60,
+                        )
+                        ax.text(
+                            end_a[0],
+                            end_a[1],
+                            f"$\\vec{{a}}_{{{nom}}}$",
+                            color="crimson",
+                            fontsize=9,
+                            fontweight="bold",
+                            zorder=61,
+                        )
+
+        return ax
 
     def _step_animate(
         self,
@@ -545,7 +706,7 @@ class Mechanism:
                 )
 
         # 4. Dessine le mécanisme dans sa configuration à `frame`
-        self.draw(ax)
+        self.draw(ax, from_animate=True)
         return []
 
     def animate(
@@ -555,7 +716,7 @@ class Mechanism:
         frames: int | None = None,
         bloquage: bool | None = None,
         repeat: bool = True,
-        show_labels: Sequence[Point2D, Structure2D, Liaison, Motor] | bool = False,
+        show_labels: Sequence[Point2D, Structure2D] | bool = False,
         show_trajectories: Point2D | Sequence[Point2D] | bool = False,
         show_kinematics: Point2D | Sequence[Point2D] | None = None,
         kinematics_value: KINEMATICS_VALUE | Sequence[KINEMATICS_VALUE] | ALL = "all",
@@ -563,6 +724,8 @@ class Mechanism:
         show_vectors: Point2D | Sequence[Point2D] | None = None,
         vectors_value: VECTORS_VALUE | Sequence[VECTORS_VALUE] | ALL = "all",
         vectors_composante: COMPOSANTE | Sequence[COMPOSANTE] | ALL = "norm",
+        vectors_scales_v: float = 0.0,
+        vectors_scales_a: float = 0.0
     ) -> FuncAnimation:
 
         # 1. Détermine les valeurs de référence (celles de simulate() si déjà exécuté, sinon défauts)
@@ -587,11 +750,9 @@ class Mechanism:
             self._label_points = (
                 *self.points_mobiles,
                 *self.structures,
-                *self.liaisons,
-                *self.motors,
             )
         elif show_labels:
-            if isinstance(show_labels, (Point2D, Structure2D, Liaison, Motor)):
+            if isinstance(show_labels, (Point2D, Structure2D)):
                 self._label_points = (show_labels,)
             else:
                 self._label_points = tuple(show_labels)
@@ -627,10 +788,12 @@ class Mechanism:
             self._vectors_composantes = self._normalize_options(
                 vectors_composante, COMPOSANTE
             )
+            self._vectors_scales = (vectors_scales_v, vectors_scales_a)
         else:
             self._vectors_points = None
             self._vectors_values = None
             self._vectors_composantes = None
+            self._vectors_scales = (0.0, 0.0)
 
         # Configuration de la seconde figure cinématique en direct
         if self._kinematics_points is not None:
@@ -749,7 +912,6 @@ class Mechanism:
         )
         nom_pt = point.name or "P"
 
-        color_composante = {"x": Colors.RED, "y": Colors.GREEN, "norm": Colors.BLACK}
         label_value = {"p": "Position", "v": "Vitesse", "a": "Acceleration"}
 
         ax_arr: list[plt.Axes]
@@ -762,7 +924,7 @@ class Mechanism:
                 ax_arr[i].plot(
                     series_point["t"],
                     series_point[v][c],
-                    color=color_composante[c],
+                    color=COLOR_COMPOSANTE[c],
                     linewidth=1.8,
                     label=f"{label_value[v]}: {nom_pt}_{c}(t)",
                 )
