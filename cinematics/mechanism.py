@@ -24,7 +24,7 @@ from .motors import Motor, MotorLinear2D, MotorRotatif2D
 
 KINEMATICS_VALUE = Literal["p", "v", "a"]
 VECTORS_VALUE = Literal["v", "a"]
-LIAISON_VALUE = Literal["centre", "angle", "course"]
+LIAISON_VALUE = Literal["centre", "angle", "omega", "alpha", "course", "vitesse", "acceleration"]
 MOTORS_VALUE = Literal[
     "target_angle", "actual_angle", "target_length", "actual_length", "vitesse"
 ]
@@ -171,34 +171,10 @@ class Mechanism:
             "p": {id(p): [] for p in self.points},
             "v": {id(p): [] for p in self.points},
             "a": {id(p): [] for p in self.points},
-            "liaisons": {id(l): {} for l in self.liaisons},
-            "motors": {id(m): {} for m in self.motors},
+            "liaisons": {id(l): {k: [] for k in l.STATE_KEYS} for l in self.liaisons},
+            "motors": {id(m): {k: [] for k in m.STATE_KEYS} for m in self.motors},
         }
-        for l in self.liaisons:
-            l_id = id(l)
-            if isinstance(l, LiaisonPivot2D):
-                self._history["liaisons"][l_id]["centre"] = []
-                self._history["liaisons"][l_id]["angle"] = []
-            elif isinstance(l, LiaisonPivotGlissant2D):
-                self._history["liaisons"][l_id]["centre"] = []
-                self._history["liaisons"][l_id]["angle"] = []
-                self._history["liaisons"][l_id]["course"] = []
-            elif isinstance(l, LiaisonGlissiere2D):
-                self._history["liaisons"][l_id]["centre"] = []
-                self._history["liaisons"][l_id]["course"] = []
-            elif isinstance(l, LiaisonEncastrement2D):
-                self._history["liaisons"][l_id]["centre"] = []
 
-        for m in self.motors:
-            m_id = id(m)
-            if isinstance(m, MotorRotatif2D):
-                self._history["motors"][m_id]["target_angle"] = []
-                self._history["motors"][m_id]["actual_angle"] = []
-                self._history["motors"][m_id]["vitesse"] = []
-            if isinstance(m, MotorLinear2D):
-                self._history["motors"][m_id]["target_length"] = []
-                self._history["motors"][m_id]["actual_length"] = []
-                self._history["motors"][m_id]["vitesse"] = []
 
     def _record_step(self, t: float) -> None:
         """Enregistre l'état cinématique courant dans l'historique."""
@@ -211,47 +187,30 @@ class Mechanism:
         self._history["X_ddot"].append(self.X_ddot.copy())
         self._history["motor_targets"].append([m.target_value for m in self.motors])
         self._history["motor_vitesses"].append([m.vitesse for m in self.motors])
+
+        kin_map: dict[int, tuple[np.ndarray, np.ndarray]] = {}
         for p in self.points:
             p_id = id(p)
+            v_p = self.get_velocity(p)
+            a_p = self.get_acceleration(p)
             self._history["p"][p_id].append(p.array.copy())
             self._history["v"][p_id].append(self.get_velocity(p))
             self._history["a"][p_id].append(self.get_acceleration(p))
+            kin_map[p_id] = (v_p, a_p)
 
         for l in self.liaisons:
             l_id = id(l)
-            l_data = l.get_state()
-            if isinstance(l, LiaisonPivot2D):
-                self._history["liaisons"][l_id]["centre"].append(l_data["centre"])
-                self._history["liaisons"][l_id]["angle"].append(l_data["angle"])
-            elif isinstance(l, LiaisonPivotGlissant2D):
-                self._history["liaisons"][l_id]["centre"].append(l_data["centre"])
-                self._history["liaisons"][l_id]["angle"].append(l_data["angle"])
-                self._history["liaisons"][l_id]["course"].append(l_data["course"])
-            elif isinstance(l, LiaisonGlissiere2D):
-                self._history["liaisons"][l_id]["centre"].append(l_data["centre"])
-                self._history["liaisons"][l_id]["course"].append(l_data["course"])
-            elif isinstance(l, LiaisonEncastrement2D):
-                self._history["liaisons"][l_id]["centre"].append(l_data["centre"])
+            l_data = l.get_state(kin=kin_map)
+            for key in l.STATE_KEYS:
+                self._history["liaisons"][l_id][key].append(l_data[key])
+
 
         for m in self.motors:
             m_id = id(m)
             m_data = m.get_state()
-            if isinstance(m, MotorRotatif2D):
-                self._history["motors"][m_id]["target_angle"].append(
-                    m_data["target_angle"]
-                )
-                self._history["motors"][m_id]["actual_angle"].append(
-                    m_data["actual_angle"]
-                )
-                self._history["motors"][m_id]["vitesse"].append(m_data["vitesse"])
-            if isinstance(m, MotorLinear2D):
-                self._history["motors"][m_id]["target_length"].append(
-                    m_data["target_length"]
-                )
-                self._history["motors"][m_id]["actual_length"].append(
-                    m_data["actual_length"]
-                )
-                self._history["motors"][m_id]["vitesse"].append(m_data["vitesse"])
+            for key in m.STATE_KEYS:
+                self._history["motors"][m_id][key].append(m_data[key])
+
 
     ### Gestion du mécanisme ###
 
@@ -1106,9 +1065,11 @@ class Mechanism:
         # Selection des points à exporter
         if points is True:
             points: list[Point2D] = self.points
-        elif points is False or points == []:
+        elif not points :
             points = False
-        elif isinstance(points, (list, tuple)) and len(points) > 0:
+        elif isinstance(points, Point2D):
+            points = [points]
+        elif isinstance(points, (list, tuple)):
             pass
         else:
             raise TypeError("Il n'y a pas de points choisie")
@@ -1116,9 +1077,11 @@ class Mechanism:
         # Selection des liaisons à exporter
         if liaisons is True:
             liaisons: list[Liaison] = self.liaisons
-        elif liaisons is False or liaisons == []:
+        elif not liaisons:
             liaisons = False
-        elif isinstance(liaisons, (list, tuple)) and len(liaisons) > 0:
+        elif isinstance(liaisons, Liaison):
+            liaisons = [liaisons]
+        elif isinstance(liaisons, (list, tuple)):
             pass
         else:
             raise TypeError("Il n'y a pas de liaisons choisie")
@@ -1126,105 +1089,90 @@ class Mechanism:
         # Selection des motors à exporter
         if motors is True:
             motors: list[Point2D] = self.motors
-        elif motors is False or motors == []:
+        elif not motors:
             motors = False
-        elif isinstance(motors, (list, tuple)) and len(motors) > 0:
+        elif isinstance(motors, Motor):
+            motors = [motors]
+        elif isinstance(motors, (list, tuple)):
             pass
         else:
             raise TypeError("Il n'y a pas de moteurs choisie")
 
-        n_steps = len(self._history["t"])
 
         # Choix des valeurs voulue pour Points / Liaisons / Motors
+        value_points: list[str] = []
         if points:  # Headers pour points
-            want_p = value_kinematics == "all" or "p" in value_kinematics
-            want_v = value_kinematics == "all" or "v" in value_kinematics
-            want_a = value_kinematics == "all" or "a" in value_kinematics
+            kin_opts = self._normalize_options(value_kinematics, KINEMATICS_VALUE)
+            comp_opts = self._normalize_options(value_composante, COMPOSANTE)
 
-            comp_set = (
-                {"x", "y", "norm"} if value_composante == "all" else value_composante
-            )
+            if "p" in kin_opts:
+                value_points.extend([c for c in ("x", "y") if c in comp_opts])
+            if "v" in kin_opts:
+                value_points.extend([f"v{c}" for c in ("x", "y", "norm") if c in comp_opts])
+            if "a" in kin_opts:
+                value_points.extend([f"a{c}" for c in ("x", "y", "norm") if c in comp_opts])
 
-            header_composante: list[str] = []
-            if want_p:
-                header_composante.extend([c for c in ("x", "y") if c in comp_set])
-            if want_v:
-                header_composante.extend(
-                    [f"v{c}" for c in ("x", "y", "norm") if c in comp_set]
-                )
-            if want_a:
-                header_composante.extend(
-                    [f"a{c}" for c in ("x", "y", "norm") if c in comp_set]
-                )
-            if not header_composante:
+            if not value_points:
                 raise ValueError(
-                    "La combinaison de `value` et `composante` ne sélectionne aucune colonne."
+                    "La combinaison de `value_kinematics` et `value_composante` ne sélectionne aucune colonne."
                 )
 
-            value_points = header_composante
-            len_header_point = len(header_composante)
-
+        allowed_liaisons: list[str] = []
         if liaisons:
-            value_liaisons = (
-                list(get_args(LIAISON_VALUE))
-                if value_liaisons == "all"
-                else value_liaisons
-            )
-            if "centre" in value_liaisons:
-                value_liaisons.remove("centre")
-                value_liaisons.insert(0, "y")
-                value_liaisons.insert(0, "x")
+            raw_liaisons = list(self._normalize_options(value_liaisons, LIAISON_VALUE))
+            for item in raw_liaisons:
+                if item == "centre":
+                    allowed_liaisons.extend(["x", "y"])
+                else:
+                    allowed_liaisons.append(item)
 
+        allowed_motors: list[str] = []
         if motors:
-            value_motors = (
-                list(get_args(MOTORS_VALUE)) if value_motors == "all" else value_motors
-            )
-            if "centre" in value_motors:
-                value_motors.remove("centre")
-                value_motors.insert(0, "y")
-                value_motors.insert(0, "x")
+            allowed_motors = list(self._normalize_options(value_motors, MOTORS_VALUE))
+
 
         # 1. Construction de l'en-tête
         headers: list[list[str]] = [["", ""], ["t", "solved"]]
         if points:
+            len_pt_cols = len(value_points)
             for i, pt in enumerate(points):
                 nom = pt.name or f"P_{i}"
                 headers[0].append(nom)
-                headers[0].extend([""] * (len_header_point - 1))
-                headers[1].extend(header_composante)
+                headers[0].extend([""] * (len_pt_cols - 1))
+                headers[1].extend(value_points)
 
         if liaisons:
+            liaison_cols: dict[int, list[str]] = {}
             for i, l in enumerate(liaisons):
-                nom = f"{l.__class__.__name__}_{i}"
-                headers[0].append(nom)
-                i = -1
-                keys = ["x", "y"]
-                keys.extend(l.STATE_KEYS)
-                keys.remove("centre")
-                for key in keys:
-                    if key in value_liaisons or value_liaisons == "all":
-                        headers[1].append(key)
-                        i += 1
-                if i == -1:
-                    headers[0].pop(-1)
-                elif i > 0:
-                    headers[0].extend([""] * i)
+                available_keys: list[str] = []
+                for k in l.STATE_KEYS:
+                    if k == "centre":
+                        available_keys.extend(["x", "y"])
+                    else:
+                        available_keys.append(k)
 
-        if motors:
+                cols = [k for k in available_keys if k in allowed_liaisons]
+                liaison_cols[id(l)] = cols
+                if cols : 
+                    nom = f"{l.__class__.__name__}_{i}"
+                    headers[0].append(nom)
+                    headers[0].extend([""] * (len(cols) - 1))
+                    headers[1].extend(cols)
+
+        if motors : 
+            motor_cols: dict[int, list[str]] = {}
             for i, m in enumerate(motors):
-                nom = f"{m.__class__.__name__}_{i}"
-                headers[0].append(nom)
-                i = -1
-                for key in m.STATE_KEYS:
-                    if key in value_motors or value_motors == "all":
-                        headers[1].append(key)
-                        i += 1
-                if i == -1:
-                    headers[0].pop(-1)
-                elif i > 0:
-                    headers[0].extend([""] * i)
+                cols = [k for k in m.STATE_KEYS if k in allowed_motors]
+                motor_cols[id(m)] = cols
+                if cols:
+                    nom = f"{m.__class__.__name__}_{i}"
+                    headers[0].append(nom)
+                    headers[0].extend([""] * (len(cols) - 1))
+                    headers[1].extend(cols)
 
         # 2. Préparation des séries de points
+        n_steps = len(self._history["t"])
+
         if points:
             series_points: dict[int, dict[str, np.ndarray]] = {}
             for pt in points:
@@ -1248,53 +1196,25 @@ class Mechanism:
             series_liaisons: dict[int, dict[str, np.ndarray]] = {}
             for l in liaisons:
                 l_id = id(l)
-                if isinstance(l, LiaisonPivot2D):
-                    c = np.array(self._history["liaisons"][l_id]["centre"])
-                    a = np.array(self._history["liaisons"][l_id]["angle"])
-                    series_liaisons[l_id] = {"x": c[:, 0], "y": c[:, 1], "angle": a}
-                elif isinstance(l, LiaisonPivotGlissant2D):
-                    c = np.array(self._history["liaisons"][l_id]["centre"])
-                    a = np.array(self._history["liaisons"][l_id]["angle"])
-                    g = np.array(self._history["liaisons"][l_id]["course"])
-                    series_liaisons[l_id] = {
-                        "x": c[:, 0],
-                        "y": c[:, 1],
-                        "angle": a,
-                        "course": g,
-                    }
-                elif isinstance(l, LiaisonGlissiere2D):
-                    c = np.array(self._history["liaisons"][l_id]["centre"])
-                    g = np.array(self._history["liaisons"][l_id]["course"])
-                    series_liaisons[l_id] = {"x": c[:, 0], "y": c[:, 1], "course": g}
-                elif isinstance(l, LiaisonEncastrement2D):
-                    c = np.array(self._history["liaisons"][l_id]["centre"])
-                    series_liaisons[l_id] = {
-                        "x": c[:, 0],
-                        "y": c[:, 1],
-                    }
+                l_hist = self._history["liaisons"][l_id]
+                l_series: dict[str, np.ndarray] = {}
+                for k in l.STATE_KEYS:
+                    if k == "centre":
+                        c = np.asarray(l_hist["centre"], dtype=float)
+                        l_series["x"] = c[:, 0]
+                        l_series["y"] = c[:, 1]
+                    else:
+                        l_series[k] = np.asarray(l_hist[k], dtype=float)
+                series_liaisons[l_id] = l_series
 
         if motors:
             series_motors: dict[int, dict[str, np.ndarray]] = {}
             for m in motors:
                 m_id = id(m)
-                if isinstance(m, MotorLinear2D):
-                    t = np.array(self._history["motors"][m_id]["target_length"])
-                    a = np.array(self._history["motors"][m_id]["actual_length"])
-                    v = np.array(self._history["motors"][m_id]["vitesse"])
-                    series_motors[m_id] = {
-                        "target_length": t,
-                        "actual_length": a,
-                        "vitesse": v,
-                    }
-                elif isinstance(m, MotorRotatif2D):
-                    t = np.array(self._history["motors"][m_id]["target_angle"])
-                    a = np.array(self._history["motors"][m_id]["actual_angle"])
-                    v = np.array(self._history["motors"][m_id]["vitesse"])
-                    series_motors[m_id] = {
-                        "target_angle": t,
-                        "actual_angle": a,
-                        "vitesse": v,
-                    }
+                m_hist = self._history["motors"][m_id]
+                series_motors[m_id] = {
+                    k: np.asarray(m_hist[k], dtype=float) for k in m.STATE_KEYS
+                }
 
         # 3. Ecriture ligne par ligne
         with open(path, "w", newline="", encoding="utf-8") as f:
@@ -1314,20 +1234,17 @@ class Mechanism:
 
                 if liaisons:
                     for l in liaisons:
-                        l_data = series_liaisons[id(l)]
-                        keys = ["x", "y"]
-                        keys.extend(l.STATE_KEYS)
-                        keys.remove("centre")
-                        for v in value_liaisons:
-                            if v in keys:
-                                row.append(l_data[v][i])
+                        l_id = id(l)
+                        l_data = series_liaisons[l_id]
+                        for col in liaison_cols[l_id]:
+                            row.append(l_data[col][i])
 
                 if motors:
                     for m in motors:
-                        m_data = series_motors[id(m)]
-                        for v in value_motors:
-                            if v in m.STATE_KEYS:
-                                row.append(m_data[v][i])
+                        m_id = id(m)
+                        m_data = series_motors[m_id]
+                        for col in motor_cols[m_id]:
+                            row.append(m_data[col][i])
 
                 writer.writerow(row)
 
