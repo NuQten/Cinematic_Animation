@@ -1,6 +1,6 @@
 import numpy as np
 import matplotlib.pyplot as plt
-from math import pi, radians
+from math import pi, radians, atan2
 from pathlib import Path
 
 FILE = Path(__file__).absolute()
@@ -24,7 +24,7 @@ from cinematics.joints import (
     LiaisonPivotGlissant2D,
 )
 from cinematics.mechanism import Mechanism
-from cinematics.motors import MotorRotatif2D
+from cinematics.motors import MotionLaw, MotorRotatif2D
 from cinematics.constants import Colors
 
 
@@ -182,8 +182,8 @@ def exemple_show_kinematics_trajectory():
         dt=0.05,
         frames=200,
         bloquage=False,
-        trajectories=[meca.point_from_name["C"], meca.point_from_name["D"]],
-        kinematics_point= [meca.point_from_name["C"], meca.point_from_name["D"]],
+        show_trajectories= [meca.point_from_name["C"], meca.point_from_name["D"]],
+        show_kinematics= [meca.point_from_name["C"], meca.point_from_name["D"]],
         kinematics_value='pa',
         kinematics_composante="norm",
     )
@@ -226,13 +226,94 @@ def exemple_with_simulate():
     anim = meca.animate(ax, trajectories=True)
     plt.show()
 
+def exemple_with_label_vector():
+
+    meca = Mechanism.from_json(PATH_STEPHEN_III)
+    C = meca.point_from_name["C"]
+    D = meca.point_from_name["D"]
+
+    _, ax = plt.subplots(figsize=(8, 8))
+
+    anim = meca.animate(
+        ax,
+        bloquage=False,
+        show_trajectories=[C, D],
+        show_labels=True,
+        show_vectors=[C, D],
+        vectors_composante='all',
+        vectors_value="a",  # Affiche simultanément v et a
+    )
+    plt.show()
+
+def exemple_show_one_frame():
+
+    meca = Mechanism.from_json(PATH_STEPHEN_III)
+    C = meca.point_from_name["C"]
+    D = meca.point_from_name["D"]
+
+    # 1. Affichage initial avant simulation
+    meca.draw(show_labels=True)
+    plt.show()
+
+    # 2. Simulation puis affichage d'une frame précise (ex. frame 60 ou la dernière avec -1)
+    meca.simulate(dt=0.05, frames=200, bloquage=False)
+    ax = meca.draw(
+        frame=60,
+        show_labels=[C, D, meca.structures_by_name["S3"]],
+        show_trajectories=[C, D],
+        show_vectors=[C, D],
+        vectors_value="all",
+        vectors_composante=["x", "y", "norm"],
+    )
+    plt.show()
+
+def exemple_motors(): 
+
+    meca = Mechanism.from_json(PATH_BIELLE_MANIVELLE)
+    manivelle = meca.structures_by_name['Manivelle'].segments[0]
+
+    # 1. Loi sinusoïdale prête à l'emploi (oscillation de ±45° autour de 0 à 0.5 Hz)
+    m1 = MotorRotatif2D(
+        manivelle,
+        vitesse_angulaire=0.0,
+        law=MotionLaw.sinusoidal(q0=0.0, amplitude=np.pi / 4, frequence=0.5),
+    )
+    meca.motors = [m1]
+    _, ax = plt.subplots(figsize=(7, 7))
+    anim = meca.animate(ax)
+    plt.show() 
+
+    # 2. Loi polynomiale d'ordre 5 (déplacement lisse de L=1.0 à L=2.5 en 3 secondes)    
+    m2 = MotorRotatif2D(
+        manivelle, 
+        law=MotionLaw.polynomial_5(q0=0, q1=2*pi, duration=3),
+    )
+    meca.motors = [m2]
+
+    _, ax = plt.subplots(figsize=(7, 7))
+    anim = meca.animate(ax, force_simulate=True)
+    plt.show() 
+
+    # 3. N'importe quelle fonction Python libre (dérivées calculées automatiquement)
+    m3 = MotorRotatif2D(
+        manivelle,
+        law=lambda t: 0.5 * t**2 + 0.2 * np.sin(3 * t),
+    )
+    meca.motors = [m3]
+
+    _, ax = plt.subplots(figsize=(7, 7))
+    anim = meca.animate(ax, force_simulate=True)
+    plt.show() 
 
 if __name__ == "__main__":
 
-    # exemple_bielle_manivelle(save=True)
+    #exemple_bielle_manivelle(save=False)
     # exemple_stephenIII(save=True, bloc=True, interval=True)
-    #animate_from_json(path, bloc= True)
+    #animate_from_json(PATH_STEPHEN_III, bloc= True)
     #exemple_show_kinematics_trajectory()
     exemple_export_csv()
     #exemple_with_simulate()
+    #exemple_with_label_vector()
+    #exemple_show_one_frame()
+    #exemple_motors()
     
