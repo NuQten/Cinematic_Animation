@@ -22,29 +22,19 @@ from .joints import (
 )
 from .motors import Motor, MotorLinear2D, MotorRotatif2D
 
-KINEMATICS_VALUE = Literal[
-    "p",
-    "v",
-    "a"
-]
-
-LIAISON_VALUE = Literal[
-    "centre",
-    "angle",
-    "course"
-]
-
+KINEMATICS_VALUE = Literal["p", "v", "a"]
+VECTORS_VALUE = Literal["v", "a"]
+LIAISON_VALUE = Literal["centre", "angle", "omega", "alpha", "course", "vitesse", "acceleration"]
 MOTORS_VALUE = Literal[
-    "target_angle",
-    "actual_angle",
-    "target_length",
-    "actual_length",
-    "vitesse"
+    "target_angle", "actual_angle", "target_length", "actual_length", "vitesse"
 ]
 
 COMPOSANTE = Literal["x", "y", "norm"]
+COLOR_COMPOSANTE = {"x": Colors.RED, "y": Colors.GREEN, "norm": Colors.BLACK}
 
 ALL = Literal["all"]
+
+
 
 class Mechanism:
     def __init__(
@@ -105,17 +95,28 @@ class Mechanism:
         self._simulate_params: tuple[float, int, bool] | None = None
 
         # Propriéte d'affichage des trajectoires
-        self._trajectory_points: tuple[Point2D] | None
+        self._trajectory_points: tuple[Point2D] | None = None
+
+        # Propriété d'affichage des labels
+        self._label_points: tuple[Point2D | Structure2D | Liaison | Motor, ...] | None = None
 
         # Propriéte d'affichage des valeurs kinematiques
         self._kinematics_axes: np.ndarray | None
-        self._kinematics_point: Sequence[Point2D] | None
-        self._kinematics_value: Sequence[KINEMATICS_VALUE] | ALL
-        self._kinematics_composante: str
+        self._kinematics_points: tuple[Point2D] | None = None
+        self._kinematics_values: tuple[KINEMATICS_VALUE] | None
+        self._kinematics_composantes: tuple[COMPOSANTE] | None
+
+        # Propriéte d'affiche des vecteurs
+        self._vectors_points: tuple[Point2D] | None = None
+        self._vectors_values: tuple[VECTORS_VALUE] | None
+        self._vectors_composantes: tuple[COMPOSANTE] | None
+        self._vectors_scales: tuple[float, float] = (0.0, 0.0)
 
         # Dictionnaire stockant les valeurs cinématiques des points mobiles
         self._history: dict[
-            str, list[float | bool | np.ndarray] | dict[int, list[float] | dict[str, list[Sequence[float] | float]]]
+            str,
+            list[float | bool | np.ndarray]
+            | dict[int, list[float] | dict[str, list[Sequence[float] | float]]],
         ]
         """{
             't': [],                               # list[float]
@@ -125,9 +126,9 @@ class Mechanism:
             "X_ddot": [],                          # list[np.ndarray]
             "motor_targets": [],                   # list[np.ndarray]
             "motor_vitesses": [],                  # list[np.ndarray]
-            'pos': {id(Point2D): [(x, y), ...]},   # dict[int, Sequence[float]]
-            'vel': {id(Point2D): [(vx, vy), ...]}, # dict[int, Sequence[float]]
-            'acc': {id(Point2D): [(ax, ay), ...]}, # dict[int, Sequence[float]]
+            'p': {id(Point2D): [(x, y), ...]},   # dict[int, Sequence[float]]
+            'v': {id(Point2D): [(vx, vy), ...]}, # dict[int, Sequence[float]]
+            'a': {id(Point2D): [(ax, ay), ...]}, # dict[int, Sequence[float]]
             "liaisons": {id(Liaison): {}},         # dict[int, dict[str, Sequence[float | Sequence[float]]]]
             "moteurs": {id(Motor): {}}             # dict[int, dict[str, Sequence[float | Sequence[float]]]]
         }"""
@@ -156,7 +157,9 @@ class Mechanism:
     def _init_history(self) -> None:
         """Réinitialise le stockage des données cinématiques."""
         self._history: dict[
-            str, list[float | bool | np.ndarray] | dict[int, list[float] | dict[str, list[Sequence[float] | float]]]
+            str,
+            list[float | bool | np.ndarray]
+            | dict[int, list[float] | dict[str, list[Sequence[float] | float]]],
         ] = {
             "t": [],
             "solved": [],
@@ -165,37 +168,13 @@ class Mechanism:
             "X_ddot": [],
             "motor_targets": [],
             "motor_vitesses": [],
-            "pos": {id(p): [] for p in self.points},
-            "vel": {id(p): [] for p in self.points},
-            "acc": {id(p): [] for p in self.points},
-            "liaisons": {id(l): {} for l in self.liaisons},
-            "motors": {id(m): {} for m in self.motors}
+            "p": {id(p): [] for p in self.points},
+            "v": {id(p): [] for p in self.points},
+            "a": {id(p): [] for p in self.points},
+            "liaisons": {id(l): {k: [] for k in l.STATE_KEYS} for l in self.liaisons},
+            "motors": {id(m): {k: [] for k in m.STATE_KEYS} for m in self.motors},
         }
-        for l in self.liaisons:
-            l_id = id(l)
-            if isinstance(l, LiaisonPivot2D):
-                self._history["liaisons"][l_id]['centre'] = []
-                self._history["liaisons"][l_id]['angle'] = []
-            elif isinstance(l, LiaisonPivotGlissant2D):
-                self._history["liaisons"][l_id]['centre'] = []
-                self._history["liaisons"][l_id]['angle'] = []
-                self._history["liaisons"][l_id]['course'] = []
-            elif isinstance(l, LiaisonGlissiere2D):
-                self._history["liaisons"][l_id]['centre'] = []
-                self._history["liaisons"][l_id]['course'] = []
-            elif isinstance(l, LiaisonEncastrement2D):
-                self._history["liaisons"][l_id]['centre'] = []
 
-        for m in self.motors:
-            m_id = id(m)
-            if isinstance(m, MotorRotatif2D):
-                self._history['motors'][m_id]['target_angle'] = []
-                self._history['motors'][m_id]['actual_angle'] = []
-                self._history['motors'][m_id]['vitesse'] = []
-            if isinstance(m, MotorLinear2D):
-                self._history['motors'][m_id]['target_length'] = []
-                self._history['motors'][m_id]['actual_length'] = []
-                self._history['motors'][m_id]['vitesse'] = []
 
     def _record_step(self, t: float) -> None:
         """Enregistre l'état cinématique courant dans l'historique."""
@@ -208,40 +187,29 @@ class Mechanism:
         self._history["X_ddot"].append(self.X_ddot.copy())
         self._history["motor_targets"].append([m.target_value for m in self.motors])
         self._history["motor_vitesses"].append([m.vitesse for m in self.motors])
+
+        kin_map: dict[int, tuple[np.ndarray, np.ndarray]] = {}
         for p in self.points:
             p_id = id(p)
-            self._history["pos"][p_id].append(p.array.copy())
-            self._history["vel"][p_id].append(self.get_velocity(p))
-            self._history["acc"][p_id].append(self.get_acceleration(p))
+            v_p = self.get_velocity(p)
+            a_p = self.get_acceleration(p)
+            self._history["p"][p_id].append(p.array.copy())
+            self._history["v"][p_id].append(self.get_velocity(p))
+            self._history["a"][p_id].append(self.get_acceleration(p))
+            kin_map[p_id] = (v_p, a_p)
 
         for l in self.liaisons:
             l_id = id(l)
-            l_data = l.get_state()
-            if isinstance(l, LiaisonPivot2D):
-                self._history["liaisons"][l_id]['centre'].append(l_data['centre'])
-                self._history["liaisons"][l_id]['angle'].append(l_data['angle'])
-            elif isinstance(l, LiaisonPivotGlissant2D):
-                self._history["liaisons"][l_id]['centre'].append(l_data['centre'])
-                self._history["liaisons"][l_id]['angle'].append(l_data['angle'])
-                self._history["liaisons"][l_id]['course'].append(l_data['course'])
-            elif isinstance(l, LiaisonGlissiere2D):
-                self._history["liaisons"][l_id]['centre'].append(l_data['centre'])
-                self._history["liaisons"][l_id]['course'].append(l_data['course'])
-            elif isinstance(l, LiaisonEncastrement2D):
-                self._history["liaisons"][l_id]['centre'].append(l_data['centre'])
-        
+            l_data = l.get_state(kin=kin_map)
+            for key in l.STATE_KEYS:
+                self._history["liaisons"][l_id][key].append(l_data[key])
+
+
         for m in self.motors:
             m_id = id(m)
             m_data = m.get_state()
-            if isinstance(m, MotorRotatif2D):
-                self._history['motors'][m_id]['target_angle'].append(m_data['target_angle'])
-                self._history['motors'][m_id]['actual_angle'].append(m_data['actual_angle'])
-                self._history['motors'][m_id]['vitesse'].append(m_data['vitesse'])
-            if isinstance(m, MotorLinear2D):
-                self._history['motors'][m_id]['target_length'].append(m_data['target_length'])
-                self._history['motors'][m_id]['actual_length'].append(m_data['actual_length'])
-                self._history['motors'][m_id]['vitesse'].append(m_data['vitesse'])
-
+            for key in m.STATE_KEYS:
+                self._history["motors"][m_id][key].append(m_data[key])
 
 
     ### Gestion du mécanisme ###
@@ -401,11 +369,8 @@ class Mechanism:
         if reset:
             self.X = None
             self._update_positions(self.X0)
-            for motor, target_0, vit_0 in zip(
-                self.motors, self._init_motor_targets, self._init_motor_vitesses
-            ):
-                motor.target_value = target_0
-                motor.vitesse = vit_0
+            for motor in self.motors:
+                motor.reset()
 
         # Barre de chargement
         steps_iter = tqdm(
@@ -423,10 +388,123 @@ class Mechanism:
 
     ### Gestion de l'affichage ###
 
-    def draw(self, ax: plt.Axes, rayon_liaison: float | None = None) -> plt.Axes:
+    def _apply_frame_state(self, frame: int) -> int:
+        """Restaure l'état complet du mécanisme à l'indice `frame` (supporte les indices négatifs)."""
+        n_frames = len(self._history["t"])
+        if n_frames == 0:
+            raise RuntimeError(
+                "Aucune donnée enregistrée : lancez d'abord simulate() ou animate()."
+            )
+
+        if frame < 0:
+            frame += n_frames
+        if not (0 <= frame < n_frames):
+            raise IndexError(f"Frame {frame} hors limites [0, {n_frames - 1}].")
+
+        self.X = self._history["X"][frame]
+        self.X_dot = self._history["X_dot"][frame]
+        self.X_ddot = self._history["X_ddot"][frame]
+        self.is_solved = self._history["solved"][frame]
+        self._update_positions(self.X)
+
+        for motor, target_val, vit_val in zip(
+            self.motors,
+            self._history["motor_targets"][frame],
+            self._history["motor_vitesses"][frame],
+        ):
+            motor.target_value = target_val
+            motor.vitesse = vit_val
+
+        return frame
+
+    def _configure_display(
+        self,
+        show_labels: Point2D | Structure2D | Sequence[Point2D | Structure2D] | bool = False,
+        show_trajectories: Point2D | Sequence[Point2D] | bool = False,
+        show_vectors: Point2D | Sequence[Point2D] | bool | None = None,
+        vectors_value: VECTORS_VALUE | Sequence[VECTORS_VALUE] | ALL = "all",
+        vectors_composante: COMPOSANTE | Sequence[COMPOSANTE] | ALL = "norm",
+        vectors_scales_v: float = 0.0,
+        vectors_scales_a: float = 0.0,
+    ) -> None:
+        """Configure les options d'affichage (labels, trajectoires, vecteurs)."""
+        # 1. Labels
+        if show_labels is True:
+            self._label_points = (*self.points_mobiles, *self.structures)
+        elif show_labels:
+            if isinstance(show_labels, (Point2D, Structure2D)):
+                self._label_points = (show_labels,)
+            else:
+                self._label_points = tuple(show_labels)
+        else:
+            self._label_points = None
+
+        # 2. Trajectoires
+        if show_trajectories is True:
+            self._trajectory_points = tuple(self.points_mobiles)
+        elif show_trajectories:
+            self._trajectory_points = self._normalize_points(show_trajectories)
+        else:
+            self._trajectory_points = None
+
+        # 3. Vecteurs
+        if show_vectors is True:
+            self._vectors_points = tuple(self.points_mobiles)
+        elif show_vectors:
+            self._vectors_points = self._normalize_points(show_vectors)
+        else:
+            self._vectors_points = None
+
+        if self._vectors_points is not None:
+            self._vectors_values = self._normalize_options(vectors_value, VECTORS_VALUE)
+            self._vectors_composantes = self._normalize_options(
+                vectors_composante, COMPOSANTE
+            )
+            self._vectors_scales = (vectors_scales_v, vectors_scales_a)
+        else:
+            self._vectors_values = None
+            self._vectors_composantes = None
+            self._vectors_scales = (0.0, 0.0)
+
+    def draw(
+        self,
+        ax: plt.Axes | None = None,
+        frame: int | None = None,
+        rayon_liaison: float | None = None,
+        show_labels: Point2D | Structure2D | Sequence[Point2D | Structure2D] | bool = False,
+        show_trajectories: Point2D | Sequence[Point2D] | bool = False,
+        show_vectors: Point2D | Sequence[Point2D] | bool | None = None,
+        vectors_value: VECTORS_VALUE | Sequence[VECTORS_VALUE] | ALL = "all",
+        vectors_composante: COMPOSANTE | Sequence[COMPOSANTE] | ALL = "norm",
+        vectors_scales_v: float = 0.0,
+        vectors_scales_a: float = 0.0,
+        from_animate: bool = False,
+    ) -> plt.Axes:
+        """Dessine le mécanisme dans son état courant ou à une `frame` donnée."""
+        if ax is None:
+            _, ax = plt.subplots(figsize=(7, 7))
+
         rayon_liaison = rayon_liaison or self.rayon_liaison
 
-        for i, structure in enumerate(self.structures):
+        # Si appelé directement par l'utilisateur, on applique ses options d'affichage
+        if not from_animate:
+            self._configure_display(
+                show_labels=show_labels,
+                show_trajectories=show_trajectories,
+                show_vectors=show_vectors,
+                vectors_value=vectors_value,
+                vectors_composante=vectors_composante,
+                vectors_scales_v=vectors_scales_v,
+                vectors_scales_a=vectors_scales_a,
+            )
+
+        # Restauration de l'état à `frame` si demandé
+        resolved_frame: int | None = None
+        if frame is not None:
+            resolved_frame = self._apply_frame_state(frame)
+
+        # 1. Géométrie (structures, bâti, liaisons)
+        for structure in self.structures:
             structure.draw(ax)
 
         self.bati.draw(ax)
@@ -434,13 +512,36 @@ class Mechanism:
         for liaison in self.liaisons:
             liaison.draw(ax, rayon_liaison)
 
-        # Affichage de l'alerte si la position n'est pas résolvable
+        # 2. Trajectoires (jusqu'à `resolved_frame` si précisé, sinon complètes)
+        if self._trajectory_points is not None:
+            self._plot_trajectorys(ax, *self._trajectory_points, max_frame=resolved_frame)
+
+        # 3. Labels
+        if self._label_points:
+            self._draw_labels(ax)
+
+        # 4. Vecteurs vitesse / accélération
+        if self._vectors_points:
+            self._draw_vectors(
+                ax,
+                points=self._vectors_points,
+                scale_v=self._vectors_scales[0],
+                scale_a=self._vectors_scales[1],
+            )
+
+        # 5. Alerte de blocage
         if not self.is_solved:
             self._draw_error_badge(ax)
 
+        # 6. Mise en page automatique lors d'un appel statique utilisateur
+        if not from_animate:
+            ax.set_aspect("equal", adjustable="box")
+            ax.grid(True, alpha=0.3)
+            ax.autoscale_view()
+
         return ax
 
-    def _draw_error_badge(self, ax: plt.Axes) -> None:
+    def _draw_error_badge(self, ax: plt.Axes) -> plt.Axes:
         # 1. Icône triangle d'avertissement (coordonnées normalisées 0..1 sur l'axe)
         ax.text(
             0.04,
@@ -490,6 +591,159 @@ class Mechanism:
             },
         )
 
+        return ax
+
+    def _draw_labels(self, ax: plt.Axes) -> plt.Axes:
+        """Affiche les noms des points et des structures sur le schéma."""
+        
+        for label in self._label_points : 
+            if isinstance(label, Point2D): 
+                if label.name : 
+                    ax.annotate(
+                        label.name,
+                        xy=(label.x, label.y),
+                        xytext=(5, 5),
+                        textcoords="offset points",
+                        fontsize=9,
+                        fontweight="bold",
+                        color="#222222",
+                        zorder=50,
+                    )
+            elif isinstance(label, Structure2D): 
+                if label.name and len(label.points) > 0 :
+                    gx = float(np.mean([p.x for p in label.points]))
+                    gy = float(np.mean([p.y for p in label.points]))
+                    ax.annotate(
+                        label.name,
+                        xy=(gx, gy),
+                        xytext=(0, -12),
+                        textcoords="offset points",
+                        ha="center",
+                        fontsize=8.5,
+                        fontstyle="italic",
+                        color=label.color,
+                        bbox={
+                            "boxstyle": "round,pad=0.2",
+                            "facecolor": "white",
+                            "edgecolor": label.color,
+                            "alpha": 0.85,
+                        },
+                        zorder=45,
+                    )
+            else : 
+                raise TypeError(f'{label} n\'est pas un Point2D ou une Structure2D')
+
+        return ax
+
+    def _compute_vector_scales(self, target_ratio: float = 1) -> tuple[float, float]:
+        """Calcule les facteurs d'échelle visuels (scale_v, scale_a) d'après l'emprise du mécanisme."""
+        longueurs = [seg.longeur for st in self.structures for seg in st.segments]
+        longueurs.extend(seg.longeur for seg in self.bati.bati.segments)
+        ref_size = max(longueurs) if longueurs else 1.0
+        max_arrow_len = target_ratio * ref_size
+
+        if len(self._history["t"]) > 0 and len(self.points_mobiles) > 0:
+            all_vel = np.concatenate(
+                [np.asarray(self._history["v"][id(p)]) for p in self._vectors_points],
+                axis=0,
+            )
+            all_acc = np.concatenate(
+                [np.asarray(self._history["a"][id(p)]) for p in self._vectors_points],
+                axis=0,
+            )
+            max_v = float(np.max(np.linalg.norm(all_vel, axis=1)))
+            max_a = float(np.max(np.linalg.norm(all_acc, axis=1)))
+        else:
+            max_v = float(np.max(np.linalg.norm(self.X_dot.reshape(-1, 2), axis=1))) if len(self.X_dot) > 0 else 0.0
+            max_a = float(np.max(np.linalg.norm(self.X_ddot.reshape(-1, 2), axis=1))) if len(self.X_ddot) > 0 else 0.0
+
+        scale_v = (max_arrow_len / max_v) if max_v > 1e-12 else 0.0
+        scale_a = (max_arrow_len / max_a) if max_a > 1e-12 else 0.0
+
+        return scale_v, scale_a
+    
+    def _draw_vectors(
+        self,
+        ax: plt.Axes,
+        points: Sequence[Point2D],
+        scale_v: float = 0.0,
+        scale_a: float = 0.0,
+    ) -> plt.Axes:
+        """Trace les vecteurs vitesse et/ou accélération sur les points sélectionnés."""
+        if scale_v == 0.0 or scale_a == 0.0:
+            auto_sv, auto_sa = self._compute_vector_scales()
+            scale_v = auto_sv if scale_v == 0.0 else scale_v
+            scale_a = auto_sa if scale_a == 0.0 else scale_a
+
+        show_v = "v" in self._vectors_values
+        show_a = "a" in self._vectors_values
+
+        for pt in points:
+            nom = pt.name or "P"
+            if show_v and scale_v > 0.0:
+                vel = self.get_velocity(pt)
+                if np.linalg.norm(vel) > 1e-9:
+                    end_v = pt.array + scale_v * vel
+                    xy_by_c = {
+                        'x': (end_v[0], pt.y),
+                        'y': (pt.x, end_v[1]),
+                        'norm': (end_v[0], end_v[1]),
+                    }
+                    for c in self._vectors_composantes:
+                        ax.annotate(
+                            "",
+                            xy=xy_by_c[c],
+                            xytext=(pt.x, pt.y),
+                            arrowprops={
+                                "arrowstyle": "->,head_width=0.35,head_length=0.45",
+                                "color": "darkorange",
+                                "lw": 1.8,
+                            },
+                            zorder=60,
+                        )
+                        ax.text(
+                            end_v[0],
+                            end_v[1],
+                            f"$\\vec{{v}}_{{{nom}}}$",
+                            color="darkorange",
+                            fontsize=9,
+                            fontweight="bold",
+                            zorder=61,
+                        )
+
+            if show_a and scale_a > 0.0:
+                acc = self.get_acceleration(pt)
+                if np.linalg.norm(acc) > 1e-9:
+                    end_a = pt.array + scale_a * acc
+                    xy_by_c = {
+                        'x': (end_a[0], pt.y),
+                        'y': (pt.x, end_a[1]),
+                        'norm': (end_a[0], end_a[1]),
+                    }
+                    for c in self._vectors_composantes:
+                        ax.annotate(
+                            "",
+                            xy=xy_by_c[c],
+                            xytext=(pt.x, pt.y),
+                            arrowprops={
+                                "arrowstyle": "->,head_width=0.35,head_length=0.45",
+                                "color": "crimson",
+                                "lw": 1.8,
+                            },
+                            zorder=60,
+                        )
+                        ax.text(
+                            end_a[0],
+                            end_a[1],
+                            f"$\\vec{{a}}_{{{nom}}}$",
+                            color="crimson",
+                            fontsize=9,
+                            fontweight="bold",
+                            zorder=61,
+                        )
+
+        return ax
+
     def _step_animate(
         self,
         frame: int,
@@ -503,35 +757,20 @@ class Mechanism:
         ax.set_aspect("equal", adjustable="box")
         ax.grid(which="both", alpha=0.3)
 
-        # 1. Restaure l'état précalculé à l'instant `frame`
-        self.X = self._history["X"][frame]
-        self.X_dot = self._history["X_dot"][frame]
-        self.X_ddot = self._history["X_ddot"][frame]
-        self.is_solved = self._history["solved"][frame]
-        self._update_positions(self.X)
+        # 1. Restaure l'état à `frame` et dessine tout sur `ax` (solides, liaisons, trajectoires, labels, vecteurs)
+        self.draw(ax, frame=frame, from_animate=True)
 
-        for motor, target_val in zip(
-            self.motors, self._history["motor_targets"][frame]
-        ):
-            motor.target_value = target_val
-
-        # 2. Affiche les trajectoires jusqu'à `frame` si demandé
-        if self._trajectory_points is not None:
-            self.plot_trajectory(ax, *self._trajectory_points, max_frame=frame)
-
-        # 3. Met à jour les courbes cinématiques jusqu'à `frame` si demandé
-        if self._kinematics_point is not None and self._kinematics_axes is not None:
-            for i, pt in enumerate(self._kinematics_point):
-                self.plot_kinematics(
+        # 2. Met à jour les courbes cinématiques sur la figure secondaire si demandé
+        if self._kinematics_points is not None and self._kinematics_axes is not None:
+            for i, pt in enumerate(self._kinematics_points):
+                self._plots_kinematics(
                     axes=self._kinematics_axes[i],
                     point=pt,
-                    value=self._kinematics_value,
-                    composante=self._kinematics_composante,
                     max_frame=frame,
+                    value=self._kinematics_values,
+                    composante=self._kinematics_composantes,
                 )
 
-        # 4. Dessine le mécanisme dans sa configuration à `frame`
-        self.draw(ax)
         return []
 
     def animate(
@@ -541,63 +780,73 @@ class Mechanism:
         frames: int | None = None,
         bloquage: bool | None = None,
         repeat: bool = True,
-        trajectories: Sequence[Point2D] | bool = False,
-        kinematics_point: Sequence[Point2D] | None = None,
-        kinematics_value: Sequence[KINEMATICS_VALUE] | ALL = "all",
-        kinematics_composante: COMPOSANTE = "norm",
+        show_labels: Point2D | Structure2D | Sequence[Point2D | Structure2D] | bool = False,
+        show_trajectories: Point2D | Sequence[Point2D] | bool = False,
+        show_kinematics: Point2D | Sequence[Point2D] | None = None,
+        kinematics_value: KINEMATICS_VALUE | Sequence[KINEMATICS_VALUE] | ALL = "all",
+        kinematics_composante: COMPOSANTE | Sequence[COMPOSANTE] | ALL = "norm",
+        show_vectors: Point2D | Sequence[Point2D] | bool | None = None,
+        vectors_value: VECTORS_VALUE | Sequence[VECTORS_VALUE] | ALL = "all",
+        vectors_composante: COMPOSANTE | Sequence[COMPOSANTE] | ALL = "norm",
+        vectors_scales_v: float = 0.0,
+        vectors_scales_a: float = 0.0,
+        force_simulate: bool = False
     ) -> FuncAnimation:
-
-        # 1. Détermine les valeurs de référence (celles de simulate() si déjà exécuté, sinon défauts)
-        if self._is_simulated and self._simulate_params is not None:
-            ref_dt, ref_frames, ref_bloquage = self._simulate_params
-        else:
-            ref_dt, ref_frames, ref_bloquage = 0.05, 200, True
-
-        # 2. Applique les surcharges explicites de animate() (test strict avec `is not None`)
+        # 1. Paramètres de simulation (reprise du cache ou valeurs par défaut)
+        ref_dt, ref_frames, ref_bloquage = (
+            self._simulate_params
+            if (self._is_simulated and self._simulate_params is not None)
+            else (0.05, 200, True)
+        )
         dt = ref_dt if dt is None else dt
         frames = ref_frames if frames is None else frames
         bloquage = ref_bloquage if bloquage is None else bloquage
 
-        # 3. Simule si aucune simulation n'existe ou si un paramètre a changé
-        if not self._is_simulated or (dt, frames, bloquage) != self._simulate_params:
+        if not self._is_simulated or (dt, frames, bloquage) != self._simulate_params or force_simulate :
             self.simulate(dt=dt, frames=frames, bloquage=bloquage)
 
-        total_frames = len(self._history["t"])
+        # 2. Configuration partagée avec draw() (labels, trajectoires, vecteurs)
+        self._configure_display(
+            show_labels=show_labels,
+            show_trajectories=show_trajectories,
+            show_vectors=show_vectors,
+            vectors_value=vectors_value,
+            vectors_composante=vectors_composante,
+            vectors_scales_v=vectors_scales_v,
+            vectors_scales_a=vectors_scales_a,
+        )
 
-        if trajectories is True:
-            self._trajectory_points: tuple[Point2D, ...] | None = tuple(
-                self.points_mobiles
+        # 3. Configuration des graphiques cinématiques secondaires
+        if show_kinematics:
+            self._kinematics_points = self._normalize_points(show_kinematics)
+            self._kinematics_values = self._normalize_options(
+                kinematics_value, KINEMATICS_VALUE
             )
-        elif trajectories:
-            self._trajectory_points = tuple(trajectories)
-        else:
-            self._trajectory_points = None
-
-        # Configuration de la seconde figure cinématique en direct
-        self._kinematics_point = kinematics_point
-        self._kinematics_value = kinematics_value
-        self._kinematics_composante = kinematics_composante
-
-        if kinematics_point is not None:
-            nb_subplots = 3 if kinematics_value == "all" else len(kinematics_value)
+            self._kinematics_composantes = self._normalize_options(
+                kinematics_composante, COMPOSANTE
+            )
+            nb_subplots = len(self._kinematics_values)
             list_axes_kin: list[np.ndarray] = []
-            for _ in kinematics_point:
+            for _ in self._kinematics_points:
                 fig_kin, axes_kin = plt.subplots(
                     nb_subplots, 1, figsize=(8, 7), sharex=True
                 )
                 list_axes_kin.append(np.atleast_1d(axes_kin))
                 fig_kin.show()
-            self._kinematics_axes: np.ndarray | None = np.asarray(list_axes_kin)
+            self._kinematics_axes = np.asarray(list_axes_kin)
         else:
+            self._kinematics_points = None
+            self._kinematics_values = None
+            self._kinematics_composantes = None
             self._kinematics_axes = None
 
-        # Calcul de l'emprise globale sur toute la simulation déjà calculée
-        longueurs: list = [seg.longeur for st in self.structures for seg in st.segments]
+        # 4. Emprise globale du mécanisme sur toute la simulation
+        longueurs = [seg.longeur for st in self.structures for seg in st.segments]
         longueurs.extend(seg.longeur for seg in self.bati.bati.segments)
         marge = max(longueurs)
 
         all_pos = np.concatenate(
-            [np.asarray(self._history["pos"][id(p)]) for p in self.points], axis=0
+            [np.asarray(self._history["p"][id(p)]) for p in self.points], axis=0
         )
         xlim = (
             float(np.min(all_pos[:, 0])) - marge,
@@ -611,7 +860,7 @@ class Mechanism:
         return FuncAnimation(
             ax.get_figure(),
             self._step_animate,
-            frames=total_frames,
+            frames=len(self._history["t"]),
             fargs=(ax, xlim, ylim),
             interval=int(dt * 1000),
             repeat=repeat,
@@ -620,40 +869,35 @@ class Mechanism:
     def _extract_kinematics_series(
         self,
         point: Point2D,
-        max_frames: int | None = None,
-        composante: COMPOSANTE = "norm",
-    ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, str]:
-        """Extrait (t, pos, vel, acc, suffixe) depuis self._history pour un point donné."""
+        max_frame: int | None = None,
+        value: tuple[KINEMATICS_VALUE] = ("p", "v", "a"),
+        composante: tuple[COMPOSANTE] = ("norm",),
+    ) -> dict[str, np.ndarray | dict[str, np.ndarray]]:
+        """Extrait (t, p, v, a, suffixe) depuis self._history pour un point donné."""
         if len(self._history["t"]) == 0:
             raise RuntimeError("Aucune donnée enregistrée : lancez d'abord animate().")
 
-        fin = len(self._history["t"]) if max_frames is None else max_frames + 1
+        fin = len(self._history["t"]) if max_frame is None else max_frame + 1
 
-        t = np.array(self._history["t"])
-        if any(point is p for p in self.points_fixes):
-            pos = np.tile(point.array, (len(t), 1))
-            vel = np.zeros_like(pos)
-            acc = np.zeros_like(pos)
-        else:
-            pid = id(point)
-            pos = np.array(self._history["pos"][pid])
-            vel = np.array(self._history["vel"][pid])
-            acc = np.array(self._history["acc"][pid])
+        point_series: dict[str, dict[str, np.ndarray]] = {}
+        point_series["t"] = np.array(self._history["t"][:fin])
+        p_id = id(point)
+        for v in value:
+            point_series[v] = {}
+            arr = np.array(self._history[v][p_id][:fin])
+            for c in composante:
+                if c == "x":
+                    point_series[v][c] = arr[:, 0]
+                elif c == "y":
+                    point_series[v][c] = arr[:, 1]
+                elif c == "norm":
+                    point_series[v][c] = np.linalg.norm(arr, axis=1)
+                else:
+                    raise ValueError(f"{c} n'est pas une composante")
 
-        if composante == "x":
-            return t[:fin], pos[:, 0][:fin], vel[:, 0][:fin], acc[:, 0][:fin], "_x"
-        elif composante == "y":
-            return t[:fin], pos[:, 1][:fin], vel[:, 1][:fin], acc[:, 1][:fin], "_y"
-        else:
-            return (
-                t[:fin],
-                np.linalg.norm(pos[:, :][:fin], axis=1),
-                np.linalg.norm(vel[:, :][:fin], axis=1),
-                np.linalg.norm(acc[:, :][:fin], axis=1),
-                "",
-            )
+        return point_series
 
-    def plot_trajectory(
+    def _plot_trajectorys(
         self,
         ax: plt.Axes,
         *points: Point2D,
@@ -669,8 +913,8 @@ class Mechanism:
         cibles = points if len(points) > 0 else tuple(self.points_mobiles)
         for pt in cibles:
             pid = id(pt)
-            if pid in self._history["pos"] and fin > 1:
-                traj = np.array(self._history["pos"][pid][:fin])
+            if pid in self._history["p"] and fin > 1:
+                traj = np.array(self._history["p"][pid][:fin])
                 ax.plot(
                     traj[:, 0],
                     traj[:, 1],
@@ -681,93 +925,66 @@ class Mechanism:
                 )
         return ax
 
-    def plot_kinematics(
+    def _plots_kinematics(
         self,
         axes: Sequence[plt.Axes],
         point: Point2D,
-        max_frames: int | None = None,
-        value: Sequence[KINEMATICS_VALUE] | ALL = "all",
-        composante: COMPOSANTE = "norm",
+        max_frame: int | None = None,
+        value: tuple[KINEMATICS_VALUE] = ("p", "v", "a"),
+        composante: tuple[COMPOSANTE] = ("norm",),
     ) -> np.ndarray:
         """Met à jour les courbes position, vitesse et accélération sur `axes` (pendant animate)."""
         ax_arr = np.asarray(axes)
         if len(self._history["t"]) == 0:
             return ax_arr
 
-        t, p_val, v_val, a_val, suffixe = self._extract_kinematics_series(
-            point=point, max_frames=max_frames, composante=composante
+        series_point = self._extract_kinematics_series(
+            point=point, max_frame=max_frame, value=value, composante=composante
         )
         nom_pt = point.name or "P"
 
+        label_value = {"p": "Position", "v": "Vitesse", "a": "Acceleration"}
+
+        ax_arr: list[plt.Axes]
         for sub_ax in ax_arr:
             sub_ax.clear()
             sub_ax.grid(True, alpha=0.3)
 
-        i = 0
-        if "p" in value.lower() or value == "all":
-            ax_arr[i].plot(
-                t,
-                p_val,
-                color="royalblue",
-                linewidth=1.8,
-                label=f"Position ${nom_pt}{suffixe}(t)$",
-            )
-            ax_arr[i].set_ylabel("Position")
-            ax_arr[i].legend(loc="upper right")
-            i += 1
+        for i, v in enumerate(value):
+            for c in composante:
+                ax_arr[i].plot(
+                    series_point["t"],
+                    series_point[v][c],
+                    color=COLOR_COMPOSANTE[c],
+                    linewidth=1.8,
+                    label=f"{label_value[v]}: {nom_pt}_{c}(t)",
+                )
+                ax_arr[i].set_ylabel(f"{label_value[v]}")
+                ax_arr[i].legend(loc="upper right")
 
-        if "v" in value.lower() or value == "all":
-            ax_arr[i].plot(
-                t,
-                v_val,
-                color="darkorange",
-                linewidth=1.8,
-                label=f"Vitesse $v_{{{nom_pt}{suffixe}}}(t)$",
-            )
-            ax_arr[i].set_ylabel("Vitesse")
-            ax_arr[i].legend(loc="upper right")
-            i += 1
-
-        if "a" in value.lower() or value == "all":
-            ax_arr[i].plot(
-                t,
-                a_val,
-                color="crimson",
-                linewidth=1.8,
-                label=f"Accélération $a_{{{nom_pt}{suffixe}}}(t)$",
-            )
-            ax_arr[i].set_ylabel("Accélération")
-            ax_arr[i].legend(loc="upper right")
-            i += 1
-
-        ax_arr[i - 1].set_xlabel("Temps [s]")
+        ax_arr[-1].set_xlabel("Temps [s]")
 
         fig = ax_arr[0].get_figure()
         fig.suptitle(f"Cinématique de {nom_pt} (composante : {composante})")
         fig.canvas.draw_idle()
+
         return ax_arr
 
     def show_trajectory(
         self,
         *points: Point2D,
         ax: plt.Axes | None = None,
-        color: str | None = None,
+        show_labels: bool = False,
     ) -> tuple[plt.Figure, plt.Axes]:
-        """Affiche les trajectoires complètes enregistrées après l'exécution de animate()."""
-        if len(self._history["t"]) == 0:
-            raise RuntimeError("Aucune donnée enregistrée : lancez d'abord animate().")
-
-        if ax is None:
-            fig, ax = plt.subplots(figsize=(7, 7))
-        else:
-            fig = ax.get_figure()
-
-        self.draw(ax)
-        self.plot_trajectory(ax, *points, color=color)
-        ax.set_aspect("equal", adjustable="box")
-        ax.grid(True, alpha=0.3)
+        """Affiche les trajectoires complètes enregistrées après simulation."""
+        traj_arg: Sequence[Point2D] | bool = points if len(points) > 0 else True
+        ax = self.draw(
+            ax=ax,
+            show_labels=show_labels,
+            show_trajectories=traj_arg,
+        )
         ax.legend()
-        return fig, ax
+        return ax.get_figure(), ax
 
     def show_kinematics(
         self,
@@ -780,6 +997,9 @@ class Mechanism:
         if len(self._history["t"]) == 0:
             raise RuntimeError("Aucune donnée enregistrée : lancez d'abord animate().")
 
+        value = self._normalize_options(value, KINEMATICS_VALUE)
+        composante = self._normalize_options(composante, COMPOSANTE)
+
         if axes is None:
             nb_subplots = 3 if value == "all" else len(value)
             fig, ax_arr = plt.subplots(nb_subplots, 1, figsize=(8, 7), sharex=True)
@@ -788,7 +1008,7 @@ class Mechanism:
             ax_arr = np.atleast_1d(axes)
             fig = ax_arr[0].get_figure()
 
-        self.plot_kinematics(ax_arr, point, value=value, composante=composante)
+        self._plots_kinematics(ax_arr, point, value=value, composante=composante)
         return fig, ax_arr
 
     ### Obtenir velocité / accélerations d'un points ###
@@ -845,9 +1065,11 @@ class Mechanism:
         # Selection des points à exporter
         if points is True:
             points: list[Point2D] = self.points
-        elif points is False or points == []:
+        elif not points :
             points = False
-        elif isinstance(points, (list, tuple)) and len(points) > 0:
+        elif isinstance(points, Point2D):
+            points = [points]
+        elif isinstance(points, (list, tuple)):
             pass
         else:
             raise TypeError("Il n'y a pas de points choisie")
@@ -855,9 +1077,11 @@ class Mechanism:
         # Selection des liaisons à exporter
         if liaisons is True:
             liaisons: list[Liaison] = self.liaisons
-        elif liaisons is False or liaisons == []:
+        elif not liaisons:
             liaisons = False
-        elif isinstance(liaisons, (list, tuple)) and len(liaisons) > 0:
+        elif isinstance(liaisons, Liaison):
+            liaisons = [liaisons]
+        elif isinstance(liaisons, (list, tuple)):
             pass
         else:
             raise TypeError("Il n'y a pas de liaisons choisie")
@@ -865,178 +1089,132 @@ class Mechanism:
         # Selection des motors à exporter
         if motors is True:
             motors: list[Point2D] = self.motors
-        elif motors is False or motors == []:
+        elif not motors:
             motors = False
-        elif isinstance(motors, (list, tuple)) and len(motors) > 0:
+        elif isinstance(motors, Motor):
+            motors = [motors]
+        elif isinstance(motors, (list, tuple)):
             pass
         else:
             raise TypeError("Il n'y a pas de moteurs choisie")
 
 
-        n_steps = len(self._history["t"])
-
         # Choix des valeurs voulue pour Points / Liaisons / Motors
-        if points : # Headers pour points
-            want_p = value_kinematics == "all" or "p" in value_kinematics
-            want_v = value_kinematics == "all" or "v" in value_kinematics
-            want_a = value_kinematics == "all" or "a" in value_kinematics
+        value_points: list[str] = []
+        if points:  # Headers pour points
+            kin_opts = self._normalize_options(value_kinematics, KINEMATICS_VALUE)
+            comp_opts = self._normalize_options(value_composante, COMPOSANTE)
 
-            comp_set = {"x", "y", "norm"} if value_composante == "all" else value_composante
+            if "p" in kin_opts:
+                value_points.extend([c for c in ("x", "y") if c in comp_opts])
+            if "v" in kin_opts:
+                value_points.extend([f"v{c}" for c in ("x", "y", "norm") if c in comp_opts])
+            if "a" in kin_opts:
+                value_points.extend([f"a{c}" for c in ("x", "y", "norm") if c in comp_opts])
 
-            header_composante: list[str] = []
-            if want_p:
-                header_composante.extend([c for c in ("x", "y") if c in comp_set])
-            if want_v:
-                header_composante.extend(
-                    [f"v{c}" for c in ("x", "y", "norm") if c in comp_set]
-                )
-            if want_a:
-                header_composante.extend(
-                    [f"a{c}" for c in ("x", "y", "norm") if c in comp_set]
-                )
-            if not header_composante:
+            if not value_points:
                 raise ValueError(
-                    "La combinaison de `value` et `composante` ne sélectionne aucune colonne."
+                    "La combinaison de `value_kinematics` et `value_composante` ne sélectionne aucune colonne."
                 )
 
-            value_points = header_composante
-            len_header_point = len(header_composante)
+        allowed_liaisons: list[str] = []
+        if liaisons:
+            raw_liaisons = list(self._normalize_options(value_liaisons, LIAISON_VALUE))
+            for item in raw_liaisons:
+                if item == "centre":
+                    allowed_liaisons.extend(["x", "y"])
+                else:
+                    allowed_liaisons.append(item)
 
-        if liaisons : 
-            value_liaisons = list(get_args(LIAISON_VALUE)) if value_liaisons == 'all' else value_liaisons
-            if 'centre' in value_liaisons:
-                value_liaisons.remove('centre')
-                value_liaisons.insert(0, 'y')
-                value_liaisons.insert(0, 'x')
-
-        if motors : 
-            value_motors = list(get_args(MOTORS_VALUE)) if value_motors == 'all' else value_motors
-            if 'centre' in value_motors:
-                value_motors.remove('centre')
-                value_motors.insert(0, 'y')
-                value_motors.insert(0, 'x')
+        allowed_motors: list[str] = []
+        if motors:
+            allowed_motors = list(self._normalize_options(value_motors, MOTORS_VALUE))
 
 
         # 1. Construction de l'en-tête
         headers: list[list[str]] = [["", ""], ["t", "solved"]]
         if points:
+            len_pt_cols = len(value_points)
             for i, pt in enumerate(points):
                 nom = pt.name or f"P_{i}"
                 headers[0].append(nom)
-                headers[0].extend([""] * (len_header_point - 1))
-                headers[1].extend(header_composante)
+                headers[0].extend([""] * (len_pt_cols - 1))
+                headers[1].extend(value_points)
 
         if liaisons:
+            liaison_cols: dict[int, list[str]] = {}
             for i, l in enumerate(liaisons):
-                nom = f"{l.__class__.__name__}_{i}"
-                headers[0].append(nom)
-                i = -1
-                keys = ['x', 'y']
-                keys.extend(l.STATE_KEYS)
-                keys.remove('centre')
-                for key in keys : 
-                    if key in value_liaisons or value_liaisons == "all" : 
-                        headers[1].append(key)
-                        i += 1
-                if i == -1 : 
-                    headers[0].pop(-1)
-                elif i > 0 : 
-                    headers[0].extend([""] * i)
-        
-        if motors:
-            for i, m in enumerate(motors):
-                nom = f"{m.__class__.__name__}_{i}"
-                headers[0].append(nom)
-                i = -1
-                for key in m.STATE_KEYS : 
-                    if key in value_motors or value_motors == "all" : 
-                        headers[1].append(key)
-                        i += 1
-                if i == -1 : 
-                    headers[0].pop(-1)
-                elif i > 0 : 
-                    headers[0].extend([""] * i)
+                available_keys: list[str] = []
+                for k in l.STATE_KEYS:
+                    if k == "centre":
+                        available_keys.extend(["x", "y"])
+                    else:
+                        available_keys.append(k)
 
+                cols = [k for k in available_keys if k in allowed_liaisons]
+                liaison_cols[id(l)] = cols
+                if cols : 
+                    nom = f"{l.__class__.__name__}_{i}"
+                    headers[0].append(nom)
+                    headers[0].extend([""] * (len(cols) - 1))
+                    headers[1].extend(cols)
+
+        if motors : 
+            motor_cols: dict[int, list[str]] = {}
+            for i, m in enumerate(motors):
+                cols = [k for k in m.STATE_KEYS if k in allowed_motors]
+                motor_cols[id(m)] = cols
+                if cols:
+                    nom = f"{m.__class__.__name__}_{i}"
+                    headers[0].append(nom)
+                    headers[0].extend([""] * (len(cols) - 1))
+                    headers[1].extend(cols)
 
         # 2. Préparation des séries de points
-        if points : 
+        n_steps = len(self._history["t"])
+
+        if points:
             series_points: dict[int, dict[str, np.ndarray]] = {}
             for pt in points:
                 p_id = id(pt)
-                pos = np.array(self._history["pos"][p_id], dtype=float)
-                vel = np.array(self._history["vel"][p_id], dtype=float)
-                acc = np.array(self._history["acc"][p_id], dtype=float)
+                p = np.array(self._history["p"][p_id], dtype=float)
+                v = np.array(self._history["v"][p_id], dtype=float)
+                a = np.array(self._history["a"][p_id], dtype=float)
 
                 series_points[p_id] = {
-                    "x": pos[:, 0],
-                    "y": pos[:, 1],
-                    "vx": vel[:, 0],
-                    "vy": vel[:, 1],
-                    "vnorm": np.linalg.norm(vel, axis=1),
-                    "ax": acc[:, 0],
-                    "ay": acc[:, 1],
-                    "anorm": np.linalg.norm(acc, axis=1),
+                    "x": p[:, 0],
+                    "y": p[:, 1],
+                    "vx": v[:, 0],
+                    "vy": v[:, 1],
+                    "vnorm": np.linalg.norm(v, axis=1),
+                    "ax": a[:, 0],
+                    "ay": a[:, 1],
+                    "anorm": np.linalg.norm(a, axis=1),
                 }
 
-        if liaisons : 
+        if liaisons:
             series_liaisons: dict[int, dict[str, np.ndarray]] = {}
             for l in liaisons:
                 l_id = id(l)
-                if isinstance(l, LiaisonPivot2D): 
-                    c = np.array(self._history["liaisons"][l_id]['centre'])
-                    a = np.array(self._history["liaisons"][l_id]['angle'])
-                    series_liaisons[l_id] = {
-                        'x': c[:, 0], 
-                        'y': c[:, 1],
-                        'angle': a 
-                    }
-                elif isinstance(l, LiaisonPivotGlissant2D): 
-                    c = np.array(self._history["liaisons"][l_id]['centre'])
-                    a = np.array(self._history["liaisons"][l_id]['angle'])
-                    g = np.array(self._history["liaisons"][l_id]['course'])
-                    series_liaisons[l_id] = {
-                        'x': c[:, 0], 
-                        'y': c[:, 1],
-                        'angle': a,
-                        'course': g 
-                    }
-                elif isinstance(l, LiaisonGlissiere2D): 
-                    c = np.array(self._history["liaisons"][l_id]['centre'])
-                    g = np.array(self._history["liaisons"][l_id]['course'])
-                    series_liaisons[l_id] = {
-                        'x': c[:, 0], 
-                        'y': c[:, 1],
-                        'course': g 
-                    }
-                elif isinstance(l, LiaisonEncastrement2D): 
-                    c = np.array(self._history["liaisons"][l_id]['centre'])
-                    series_liaisons[l_id] = {
-                        'x': c[:, 0], 
-                        'y': c[:, 1],
-                    }
+                l_hist = self._history["liaisons"][l_id]
+                l_series: dict[str, np.ndarray] = {}
+                for k in l.STATE_KEYS:
+                    if k == "centre":
+                        c = np.asarray(l_hist["centre"], dtype=float)
+                        l_series["x"] = c[:, 0]
+                        l_series["y"] = c[:, 1]
+                    else:
+                        l_series[k] = np.asarray(l_hist[k], dtype=float)
+                series_liaisons[l_id] = l_series
 
-        if motors :                        
+        if motors:
             series_motors: dict[int, dict[str, np.ndarray]] = {}
             for m in motors:
                 m_id = id(m)
-                if isinstance(m, MotorLinear2D):
-                    t = np.array(self._history["motors"][m_id]['target_length'])
-                    a = np.array(self._history["motors"][m_id]['actual_length'])
-                    v = np.array(self._history["motors"][m_id]['vitesse'])
-                    series_motors[m_id] = {
-                        'target_length': t,
-                        'actual_length': a,
-                        'vitesse': v
-                    }
-                elif isinstance(m, MotorRotatif2D):
-                    t = np.array(self._history["motors"][m_id]['target_angle'])
-                    a = np.array(self._history["motors"][m_id]['actual_angle'])
-                    v = np.array(self._history["motors"][m_id]['vitesse'])
-                    series_motors[m_id] = {
-                        'target_angle': t,
-                        'actual_angle': a,
-                        'vitesse': v
-                    }
+                m_hist = self._history["motors"][m_id]
+                series_motors[m_id] = {
+                    k: np.asarray(m_hist[k], dtype=float) for k in m.STATE_KEYS
+                }
 
         # 3. Ecriture ligne par ligne
         with open(path, "w", newline="", encoding="utf-8") as f:
@@ -1048,30 +1226,59 @@ class Mechanism:
                     self._history["t"][i],
                     self._history["solved"][i],
                 ]
-                if points: 
+                if points:
                     for pt in points:
                         pt_data = series_points[id(pt)]
                         for v in value_points:
                             row.append(pt_data[v][i])
 
-                if liaisons :
+                if liaisons:
                     for l in liaisons:
-                        l_data = series_liaisons[id(l)]
-                        keys = ['x', 'y']
-                        keys.extend(l.STATE_KEYS)
-                        keys.remove('centre')
-                        for v in value_liaisons:
-                            if v in keys:
-                                row.append(l_data[v][i])
+                        l_id = id(l)
+                        l_data = series_liaisons[l_id]
+                        for col in liaison_cols[l_id]:
+                            row.append(l_data[col][i])
 
-                if motors :
+                if motors:
                     for m in motors:
-                        m_data = series_motors[id(m)]
-                        for v in value_motors:
-                            if v in m.STATE_KEYS:
-                                row.append(m_data[v][i])
+                        m_id = id(m)
+                        m_data = series_motors[m_id]
+                        for col in motor_cols[m_id]:
+                            row.append(m_data[col][i])
 
                 writer.writerow(row)
+
+    ### Fonction de normalisation des paramètres
+
+    @staticmethod
+    def _normalize_options(
+        value: str | Sequence[str],
+        literal_type: Any,
+    ) -> tuple[str, ...]:
+        allowed = get_args(literal_type)
+
+        if value == "all":
+            return tuple(allowed)
+
+        if isinstance(value, str):
+            if value in allowed:
+                return (value,)
+            if value and all(v in allowed for v in value):
+                return tuple(value)
+            raise ValueError(
+                f"Valeur invalide : {value!r} (attendu : {allowed} ou 'all')"
+            )
+
+        items = tuple(value)
+        if not items or any(item not in allowed for item in items):
+            raise ValueError(
+                f"Valeur invalide : {value!r} (attendu : {allowed} ou 'all')"
+            )
+        return items
+
+    @staticmethod
+    def _normalize_points(points: Point2D | Sequence[Point2D]) -> tuple[Point2D, ...]:
+        return (points,) if isinstance(points, Point2D) else tuple(points)
 
 
 if __name__ == "__main__":

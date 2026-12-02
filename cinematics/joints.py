@@ -20,7 +20,25 @@ from .geometry import (
     det_2_vector2d,
 )
 
+def _segment_kinematics(
+    seg: Segment2D,
+    kin: dict[int, tuple[np.ndarray, np.ndarray]],
+) -> tuple[float, float]:
+    """Retourne (omega, alpha) d'un segment à partir des vitesses et accélérations de ses extrémités."""
+    v1, a1 = kin[id(seg.point1)]
+    v2, a2 = kin[id(seg.point2)]
 
+    dx = seg.point2.x - seg.point1.x
+    dy = seg.point2.y - seg.point1.y
+    L2 = dx**2 + dy**2
+    if L2 < 1e-16:
+        return 0.0, 0.0
+
+    dv = v2 - v1
+    da = a2 - a1
+    omega = float((dx * dv[1] - dy * dv[0]) / L2)
+    alpha = float((dx * da[1] - dy * da[0]) / L2)
+    return omega, alpha
 class Liaison(ABC):
 
     STATE_KEYS: ClassVar[list[str]]
@@ -68,7 +86,7 @@ class Liaison(ABC):
 
 class LiaisonPivot2D(Liaison):
 
-    STATE_KEYS: ClassVar[list[str]] = ['centre', 'angle']
+    STATE_KEYS: ClassVar[list[str]] = ['centre', 'angle', 'omega', 'alpha']
 
     def __init__(
         self,
@@ -176,15 +194,24 @@ class LiaisonPivot2D(Liaison):
 
         return ax
 
-    def get_state(self) -> dict[str, np.ndarray | float]:
+    def get_state(self, kin:dict[int, tuple[np.ndarray, np.ndarray]] | None = None) -> dict[str, np.ndarray | float]:
+        omega, alpha = 0.0, 0.0
+        if kin is not None : 
+            w1, a1 = _segment_kinematics(self.structure1.segments[0], kin)
+            w2, a2 = _segment_kinematics(self.structure2.segments[0], kin)
+            omega = w2 - w1
+            alpha = a2 - a1
+        
         return {
             'centre': self.centre.array,
-            'angle': self.angle_relatif
+            'angle': self.angle_relatif,
+            'omega': omega,
+            'alpha': alpha
         }
 
 class LiaisonGlissiere2D(Liaison):
 
-    STATE_KEYS: ClassVar[list[str]] = ['centre', 'course']
+    STATE_KEYS: ClassVar[list[str]] = ['centre', 'course', 'vitese', 'acceleration']
 
     def __init__(
         self,
@@ -348,16 +375,48 @@ class LiaisonGlissiere2D(Liaison):
 
         return ax
 
-    def get_state(self) -> dict[str, np.ndarray, float]:
+    def _slide_kinematics(
+        self, kin: dict[int, tuple[np.ndarray, np.ndarray]]
+    ) -> tuple[float, float]:
+        p1 = self.segment_directeur.point1
+        m = self.point_coulissant
+        v1, a1 = kin[id(p1)]
+        vm, am = kin[id(m)]
+
+        u = self.vector_director
+        n = self.vector_normal
+        r = np.array([m.x - p1.x, m.y - p1.y])
+        vr = vm - v1
+        ar = am - a1
+
+        w_rail, alpha_rail = _segment_kinematics(self.segment_directeur, kin)
+        s_dot = float(vr @ u)
+        s_ddot = float(
+            (ar @ u)
+            + 2.0 * w_rail * (vr @ n)
+            + alpha_rail * (r @ n)
+            - (w_rail**2) * (r @ u)
+        )
+        return s_dot, s_ddot
+
+    def get_state(
+        self, kin: dict[int, tuple[np.ndarray, np.ndarray]] | None = None
+    ) -> dict[str, np.ndarray | float]:
+        v_gliss, a_gliss = 0.0, 0.0
+        if kin is not None : 
+            v_gliss, a_gliss = self._slide_kinematics(kin)
+
         return {
-            'centre': self.centre.array,
-            'course': self.course_relative
+            "centre": self.centre.array.copy(),
+            "course": self.course_relative,
+            "vitesse": v_gliss,
+            "acceleration": a_gliss,
         }
 
 
 class LiaisonPivotGlissant2D(LiaisonGlissiere2D):
 
-    STATE_KEYS: ClassVar[list[str]] = ['centre', 'angle', 'course']
+    STATE_KEYS: ClassVar[list[str]] = ['centre', 'angle', 'omega', 'alpha', 'course', 'vitesse', 'acceleration']
 
     def __init__(
         self,
@@ -502,11 +561,25 @@ class LiaisonPivotGlissant2D(LiaisonGlissiere2D):
 
         return ax
 
-    def get_state(self) -> dict[str, np.ndarray | float]:
+    def get_state(
+        self, kin: dict[int, tuple[np.ndarray, np.ndarray]] | None = None
+    ) -> dict[str, np.ndarray | float]:
+        omega, alpha, v_gliss, a_gliss = 0.0, 0.0, 0.0, 0.0
+        if kin is not None:
+            w1, a1 = _segment_kinematics(self.structure1.segments[0], kin)
+            w2, a2 = _segment_kinematics(self.structure2.segments[0], kin)
+            omega = w2 - w1
+            alpha = a2 - a1
+            v_gliss, a_gliss = self._slide_kinematics(kin)
+
         return {
-            'centre': self.centre.array,
-            'angle': self.angle_relatif,
-            'course': self.course_relative
+            "centre": self.centre.array.copy(),
+            "angle": self.angle_relatif,
+            "omega": omega,
+            "alpha": alpha,
+            "course": self.course_relative,
+            "vitesse": v_gliss,
+            "acceleration": a_gliss,
         }
 
 class LiaisonEncastrement2D(Liaison):
@@ -600,7 +673,7 @@ class LiaisonEncastrement2D(Liaison):
 
     def get_state(self) -> dict[str, np.ndarray]:
         return {
-            'centre': self.centre.array
+            'centre': self.centre.array.copy()
         }
 
 # TODO : Créer liaison ponctuelle si utile (à voir)
