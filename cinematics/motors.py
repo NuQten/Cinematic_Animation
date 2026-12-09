@@ -1,3 +1,17 @@
+# -*- coding: utf-8 -*-
+# ======================================================== #
+# File: cinematics/motors.py                               #
+# Project: Cinematic_Animation                             #
+# Encoding: utf-8                                          #
+# File Created: Wednesday, 09 December 2026 10:23:38 PM    #
+# Author: Quentin CONANEC (quentin.conanec@gmail.com)      #
+# -------------------------------------------------------- #
+# Last Modified: Wednesday, 09 December 2026 10:23:38 PM   #
+# Modified By: Quentin CONANEC (quentin.conanec@gmail.com) #
+# -------------------------------------------------------- #
+# Copyright: None                                          #
+# ======================================================== #
+
 """Time-dependent motion laws and 2D kinematic actuators (rotary and linear motors)."""
 
 from __future__ import annotations

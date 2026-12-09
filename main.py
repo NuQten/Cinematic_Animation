@@ -1,9 +1,24 @@
+# -*- coding: utf-8 -*-
+# ======================================================== #
+# File: main.py                                            #
+# Project: Cinematic_Animation                             #
+# Encoding: utf-8                                          #
+# File Created: Wednesday, 09 December 2026 10:36:11 PM    #
+# Author: Quentin CONANEC (quentin.conanec@gmail.com)      #
+# -------------------------------------------------------- #
+# Last Modified: Wednesday, 09 December 2026 10:36:11 PM   #
+# Modified By: Quentin CONANEC (quentin.conanec@gmail.com) #
+# -------------------------------------------------------- #
+# Copyright: None                                          #
+# ======================================================== #
+
 """Example scripts demonstrating mechanism construction, animation, and CSV export."""
 
-import numpy as np
-import matplotlib.pyplot as plt
-from math import pi, radians, atan2
+from math import pi, radians
 from pathlib import Path
+
+import matplotlib.pyplot as plt
+import numpy as np
 
 FILE = Path(__file__).absolute()
 DIR = FILE.parent
@@ -16,17 +31,14 @@ PATH_STEPHEN_III = PATH_MECHANISM / "stephenIII.json"
 PATH_BIELLE_MANIVELLE = PATH_MECHANISM / "bielle_manivelle.json"
 PATH_LEVAGE_VERIN = PATH_MECHANISM / "levage_verin.json"
 
-
-
-from cinematics.geometry import Point2D, Segment2D, Structure2D, Ground2D
+from cinematics.constants import Colors
+from cinematics.geometry import Ground2D, Point2D, Segment2D, Structure2D
 from cinematics.joints import (
-    PrismaticJoint2D,
-    RevoluteJoint2D,
     PinSlotJoint2D,
+    RevoluteJoint2D,
 )
 from cinematics.mechanism import Mechanism
 from cinematics.motors import MotionLaw, RotaryMotor2D
-from cinematics.constants import Colors
 
 
 def example_crank_slider(save: bool = False) -> None:

@@ -1,3 +1,17 @@
+# -*- coding: utf-8 -*-
+# ======================================================== #
+# File: cinematics/serialization.py                        #
+# Project: Cinematic_Animation                             #
+# Encoding: utf-8                                          #
+# File Created: Wednesday, 09 December 2026 10:23:14 PM    #
+# Author: Quentin CONANEC (quentin.conanec@gmail.com)      #
+# -------------------------------------------------------- #
+# Last Modified: Wednesday, 09 December 2026 10:23:30 PM   #
+# Modified By: Quentin CONANEC (quentin.conanec@gmail.com) #
+# -------------------------------------------------------- #
+# Copyright: None                                          #
+# ======================================================== #
+
 """JSON serialization and deserialization for `Mechanism` models."""
 
 from __future__ import annotations
@@ -9,14 +23,14 @@ from typing import Any
 from .constants import Colors
 from .geometry import Ground2D, Point2D, Segment2D, Structure2D
 from .joints import (
-    Joint,
     FixedJoint2D,
+    Joint,
+    PinSlotJoint2D,
     PrismaticJoint2D,
     RevoluteJoint2D,
-    PinSlotJoint2D,
 )
 from .mechanism import Mechanism
-from .motors import Motor, LinearMotor2D, RotaryMotor2D
+from .motors import LinearMotor2D, Motor, RotaryMotor2D
 
 
 def mechanism_to_dict(mechanism: Mechanism) -> dict[str, Any]:

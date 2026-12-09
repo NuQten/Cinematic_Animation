@@ -1,3 +1,17 @@
+# -*- coding: utf-8 -*-
+# ======================================================== #
+# File: cinematics/constants.py                            #
+# Project: Cinematic_Animation                             #
+# Encoding: utf-8                                          #
+# File Created: Wednesday, 09 December 2026 10:22:52 PM    #
+# Author: Quentin CONANEC (quentin.conanec@gmail.com)      #
+# -------------------------------------------------------- #
+# Last Modified: Wednesday, 09 December 2026 10:22:52 PM   #
+# Modified By: Quentin CONANEC (quentin.conanec@gmail.com) #
+# -------------------------------------------------------- #
+# Copyright: None                                          #
+# ======================================================== #
+
 """Global constants, enumerations, and color palettes for 2D kinematic simulation."""
 
 from enum import IntEnum, StrEnum

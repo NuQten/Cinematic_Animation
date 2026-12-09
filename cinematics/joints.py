@@ -1,25 +1,36 @@
+# -*- coding: utf-8 -*-
+# ======================================================== #
+# File: cinematics/joints.py                               #
+# Project: Cinematic_Animation                             #
+# Encoding: utf-8                                          #
+# File Created: Wednesday, 09 December 2026 10:17:23 PM    #
+# Author: Quentin CONANEC (quentin.conanec@gmail.com)      #
+# -------------------------------------------------------- #
+# Last Modified: Wednesday, 09 December 2026 10:17:23 PM   #
+# Modified By: Quentin CONANEC (quentin.conanec@gmail.com) #
+# -------------------------------------------------------- #
+# Copyright: None                                          #
+# ======================================================== #
+
 """2D kinematic joint models, constraint residuals, state extractors, and rendering."""
 
-import math
 from abc import ABC, abstractmethod
-from math import atan2, cos, isclose, pi, sin, degrees
-from typing import Literal, overload, ClassVar
+from math import atan2, degrees, pi
+from typing import ClassVar
 
-import numpy as np
 import matplotlib.pyplot as plt
-import matplotlib.patches as patches
-import matplotlib.transforms as transforms
+import numpy as np
+from matplotlib import patches, transforms
 
+from .constants import JOINT_RADIUS, Colors, ZOrder
 from .errors import JunctionError
-from .constants import ZOrder, Colors, JOINT_RADIUS
 from .geometry import (
-    Line2D,
+    Ground2D,
     Point2D,
     Segment2D,
     Structure2D,
-    Ground2D,
-    to_structure2d,
     cross_2d,
+    to_structure2d,
 )
 
 

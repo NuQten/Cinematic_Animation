@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-  # noqa: UP009
+# -*- coding: utf-8 -*-
 # ======================================================== #
 # File: cinematics/mechanism.py                            #
 # Project: Cinematic_Animation                             #
@@ -6,14 +6,11 @@
 # File Created: Wednesday, 09 December 2026 10:00:21 PM    #
 # Author: Quentin CONANEC (quentin.conanec@gmail.com)      #
 # -------------------------------------------------------- #
-# Last Modified: Wednesday, 09 December 2026 10:00:21 PM   #
+# Last Modified: Wednesday, 09 December 2026 10:15:35 PM   #
 # Modified By: Quentin CONANEC (quentin.conanec@gmail.com) #
 # -------------------------------------------------------- #
 # Copyright: None                                          #
 # ======================================================== #
-
-
-
 
 """Planar mechanism assembly, Levenberg-Marquardt kinematic solver, simulation, animation, and CSV export."""
 

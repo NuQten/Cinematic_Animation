@@ -1,16 +1,30 @@
+# -*- coding: utf-8 -*-
+# ======================================================== #
+# File: cinematics/geometry.py                             #
+# Project: Cinematic_Animation                             #
+# Encoding: utf-8                                          #
+# File Created: Wednesday, 09 December 2026 10:17:56 PM    #
+# Author: Quentin CONANEC (quentin.conanec@gmail.com)      #
+# -------------------------------------------------------- #
+# Last Modified: Wednesday, 09 December 2026 10:17:56 PM   #
+# Modified By: Quentin CONANEC (quentin.conanec@gmail.com) #
+# -------------------------------------------------------- #
+# Copyright: None                                          #
+# ======================================================== #
+
 """2D geometric primitives and rigid-body structures for planar kinematic modeling."""
 
 from __future__ import annotations
 
 import math
-from math import atan2, cos, log10, pi, sin
-from typing import overload, Literal
+from math import atan2, cos, pi, sin
+from typing import Literal, overload
 
-import numpy as np
 import matplotlib.pyplot as plt
+import numpy as np
 from matplotlib.collections import LineCollection
 
-from .constants import DECIMAL, TOLERANCE, JOINT_RADIUS, Colors, ZOrder
+from .constants import JOINT_RADIUS, TOLERANCE, Colors
 from .errors import JunctionError
 
 
