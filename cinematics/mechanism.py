@@ -1,11 +1,28 @@
+# -*- coding: utf-8 -*-  # noqa: UP009
+# ======================================================== #
+# File: cinematics/mechanism.py                            #
+# Project: Cinematic_Animation                             #
+# Encoding: utf-8                                          #
+# File Created: Wednesday, 09 December 2026 10:00:21 PM    #
+# Author: Quentin CONANEC (quentin.conanec@gmail.com)      #
+# -------------------------------------------------------- #
+# Last Modified: Wednesday, 09 December 2026 10:00:21 PM   #
+# Modified By: Quentin CONANEC (quentin.conanec@gmail.com) #
+# -------------------------------------------------------- #
+# Copyright: None                                          #
+# ======================================================== #
+
+
+
+
 """Planar mechanism assembly, Levenberg-Marquardt kinematic solver, simulation, animation, and CSV export."""
 
 from __future__ import annotations
 
 import csv
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from pathlib import Path
-from typing import Any, Literal, get_args
+from typing import Any, get_args
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -13,30 +30,21 @@ from matplotlib.animation import FuncAnimation
 from scipy import optimize
 from tqdm import tqdm
 
-from .constants import JOINT_RADIUS, TOLERANCE, Colors, SystemStatus
-from .geometry import Ground2D, Point2D, Segment2D, Structure2D, to_structure2d
-from .joints import (
-    Joint,
-    FixedJoint2D,
-    PrismaticJoint2D,
-    RevoluteJoint2D,
-    PinSlotJoint2D,
+from .constants import (
+    ALL,
+    COMPONENT,
+    COMPONENT_COLOR,
+    JOINT_RADIUS,
+    JOINT_VALUE,
+    KINEMATICS_VALUE,
+    MOTOR_VALUE,
+    TOLERANCE,
+    VECTORS_VALUE,
+    SystemStatus,
 )
-from .motors import Motor, LinearMotor2D, RotaryMotor2D
-
-KINEMATICS_VALUE = Literal["p", "v", "a"]
-VECTORS_VALUE = Literal["v", "a"]
-JOINT_VALUE = Literal[
-    "center", "angle", "omega", "alpha", "displacement", "velocity", "acceleration"
-]
-MOTOR_VALUE = Literal[
-    "target_angle", "actual_angle", "target_length", "actual_length", "velocity"
-]
-
-COMPONENT = Literal["x", "y", "norm"]
-COMPONENT_COLOR = {"x": Colors.RED, "y": Colors.GREEN, "norm": Colors.BLACK}
-
-ALL = Literal["all"]
+from .geometry import Ground2D, Point2D, Segment2D, Structure2D, to_structure2d
+from .joints import Joint
+from .motors import Motor
 
 
 class Mechanism:
@@ -379,11 +387,10 @@ class Mechanism:
             for motor in self.motors:
                 motor.update(dt)
 
-        if not self.solve():
-            if not self._stop_on_block and step > 0:
-                for motor in self.motors:
-                    motor.update(dt, blocked=True)
-                self.solve()
+        if not self.solve() and not self._stop_on_block and step > 0 :
+            for motor in self.motors:
+                motor.update(dt, blocked=True)
+            self.solve()
 
         self._record_step(step * dt)
 

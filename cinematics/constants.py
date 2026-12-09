@@ -1,9 +1,10 @@
 """Global constants, enumerations, and color palettes for 2D kinematic simulation."""
 
+from enum import IntEnum, StrEnum
 from math import log10
 from typing import Literal
+
 import matplotlib.colors as mcolor
-from enum import IntEnum, StrEnum
 
 ### CONSTANTS ###
 DISTANCE_UNIT: str = "m"
@@ -26,7 +27,6 @@ class ZOrder(IntEnum):
     STRUCTURE = 3
     JOINT = 4
     JOINT_SEGMENT = 5
-
 
 ### COLORS Matplotlib ###
 class Colors(StrEnum):
@@ -180,6 +180,21 @@ class Colors(StrEnum):
     YELLOW = "yellow"
     YELLOWGREEN = "yellowgreen"
 
+### Value for mechanism component attributes ###
+
+KINEMATICS_VALUE = Literal["p", "v", "a"]
+VECTORS_VALUE = Literal["v", "a"]
+JOINT_VALUE = Literal[
+    "center", "angle", "omega", "alpha", "displacement", "velocity", "acceleration"
+]
+MOTOR_VALUE = Literal[
+    "target_angle", "actual_angle", "target_length", "actual_length", "velocity"
+]
+
+COMPONENT = Literal["x", "y", "norm"]
+COMPONENT_COLOR = {"x": Colors.RED, "y": Colors.GREEN, "norm": Colors.BLACK}
+
+ALL = Literal["all"]
 
 if __name__ == "__main__":
     lines = ["class Colors(StrEnum):", ""]
