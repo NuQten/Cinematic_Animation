@@ -6,6 +6,7 @@ __pycache__/
 # Test
 test/
 .pytest_cache/
+*.coverage
 
 # Caches et environnements
 .venv/
@@ -26,3 +27,4 @@ bin/
 
 # IA Agents
 .agent/
+graphify-out/
