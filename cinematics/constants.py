@@ -6,7 +6,7 @@
 # File Created: Wednesday, 09 December 2026 10:22:52 PM    #
 # Author: Quentin CONANEC (quentin.conanec@gmail.com)      #
 # -------------------------------------------------------- #
-# Last Modified: Wednesday, 09 December 2026 10:22:52 PM   #
+# Last Modified: Thursday, 10 December 2026 08:08:17 PM    #
 # Modified By: Quentin CONANEC (quentin.conanec@gmail.com) #
 # -------------------------------------------------------- #
 # Copyright: None                                          #
@@ -209,6 +209,18 @@ COMPONENT = Literal["x", "y", "norm"]
 COMPONENT_COLOR = {"x": Colors.RED, "y": Colors.GREEN, "norm": Colors.BLACK}
 
 ALL = Literal["all"]
+
+### List of Joints ### 
+class JointName(StrEnum): 
+    REVOLUTE = "RevoluteJoint2D"
+    PRISMATIC = "PrismaticJoint2D"
+    PIN_SLOT = "PinSlotJoint2D"
+    FIXED = "FixedJoint2D"
+
+### List of Motors ### 
+class MotorName(StrEnum):
+    ROTARY = "RotaryMotor2D"
+    LINEAR = "LinearMotor2D"
 
 if __name__ == "__main__":
     lines = ["class Colors(StrEnum):", ""]

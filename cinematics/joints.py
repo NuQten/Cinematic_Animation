@@ -6,13 +6,15 @@
 # File Created: Wednesday, 09 December 2026 10:17:23 PM    #
 # Author: Quentin CONANEC (quentin.conanec@gmail.com)      #
 # -------------------------------------------------------- #
-# Last Modified: Wednesday, 09 December 2026 10:17:23 PM   #
+# Last Modified: Thursday, 10 December 2026 08:06:13 PM    #
 # Modified By: Quentin CONANEC (quentin.conanec@gmail.com) #
 # -------------------------------------------------------- #
 # Copyright: None                                          #
 # ======================================================== #
 
 """2D kinematic joint models, constraint residuals, state extractors, and rendering."""
+
+from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from math import atan2, degrees, pi
@@ -22,7 +24,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib import patches, transforms
 
-from .constants import JOINT_RADIUS, Colors, ZOrder
+from .constants import JOINT_RADIUS, Colors, JointName, ZOrder
 from .errors import JunctionError
 from .geometry import (
     Ground2D,
@@ -795,6 +797,13 @@ class FixedJoint2D(Joint):
 # TODO: Implement point-on-curve joint if needed
 class PointOnCurveJoint2D(Joint):
     pass
+
+JOINT: dict[str, Joint] = {
+    JointName.REVOLUTE: RevoluteJoint2D,
+    JointName.PRISMATIC: PrismaticJoint2D,
+    JointName.PIN_SLOT: PinSlotJoint2D,
+    JointName.FIXED: FixedJoint2D,
+} 
 
 
 if __name__ == "__main__":

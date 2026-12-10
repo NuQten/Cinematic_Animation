@@ -6,7 +6,7 @@
 # File Created: Wednesday, 09 December 2026 10:23:38 PM    #
 # Author: Quentin CONANEC (quentin.conanec@gmail.com)      #
 # -------------------------------------------------------- #
-# Last Modified: Wednesday, 09 December 2026 10:23:38 PM   #
+# Last Modified: Thursday, 10 December 2026 08:09:10 PM    #
 # Modified By: Quentin CONANEC (quentin.conanec@gmail.com) #
 # -------------------------------------------------------- #
 # Copyright: None                                          #
@@ -23,6 +23,7 @@ from math import atan2, cos, pi, sin
 from typing import Any, ClassVar
 
 from .geometry import Point2D, Segment2D
+from .constants import MotorName
 
 
 @dataclass(frozen=True)
@@ -367,3 +368,9 @@ class LinearMotor2D(Motor):
             "actual_length": actual_length,
             "velocity": self.velocity,
         }
+
+
+MOTOR: dict[str, Motor] = {
+    MotorName.LINEAR: LinearMotor2D,
+    MotorName.ROTARY: RotaryMotor2D
+}
