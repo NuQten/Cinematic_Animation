@@ -6,7 +6,7 @@
 # File Created: Wednesday, 09 December 2026 10:22:52 PM    #
 # Author: Quentin CONANEC (quentin.conanec@gmail.com)      #
 # -------------------------------------------------------- #
-# Last Modified: Thursday, 10 December 2026 08:08:17 PM    #
+# Last Modified: Monday, 14 December 2026 04:09:16 PM      #
 # Modified By: Quentin CONANEC (quentin.conanec@gmail.com) #
 # -------------------------------------------------------- #
 # Copyright: None                                          #
@@ -21,7 +21,8 @@ from typing import Literal
 import matplotlib.colors as mcolor
 
 ### CONSTANTS ###
-DISTANCE_UNIT: str = "m"
+DISTANCE_UNIT: str = "mm"
+DISTANCE_UNIT_VALUE = Literal['mm', 'm']
 TOLERANCE: float = 1e-10
 DECIMAL: int = int(abs(log10(TOLERANCE)))
 JOINT_RADIUS: float = 0.2

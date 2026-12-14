@@ -6,7 +6,7 @@
 # File Created: Thursday, 10 December 2026 11:36:59 AM     #
 # Author: Quentin CONANEC (quentin.conanec@gmail.com)      #
 # -------------------------------------------------------- #
-# Last Modified: Thursday, 10 December 2026 10:21:19 PM    #
+# Last Modified: Monday, 14 December 2026 04:23:34 PM      #
 # Modified By: Quentin CONANEC (quentin.conanec@gmail.com) #
 # -------------------------------------------------------- #
 # Copyright: None                                          #
@@ -14,15 +14,21 @@
 
 from __future__ import annotations
 
-from ..constants import JOINT_RADIUS, Colors, JointName, MotorName, TOLERANCE
+from typing import get_args
+
+from ..constants import (
+    DISTANCE_UNIT,
+    DISTANCE_UNIT_VALUE,
+    JOINT_RADIUS,
+    TOLERANCE,
+    Colors,
+    JointName,
+    MotorName,
+)
 from ..geometry import Ground2D, Point2D, Segment2D, Structure2D
 from ..joints import (
     JOINT,
-    FixedJoint2D,
     Joint,
-    PinSlotJoint2D,
-    PrismaticJoint2D,
-    RevoluteJoint2D,
 )
 from ..mechanism import Mechanism
 from ..motors import MOTOR, Motor
@@ -30,7 +36,7 @@ from ..motors import MOTOR, Motor
 
 class EditorState: 
 
-    def __init__(self, name: str = 'Mechanism', joint_radius: float = JOINT_RADIUS, tolerance: float = TOLERANCE):
+    def __init__(self, name: str = 'Mechanism', joint_radius: float = JOINT_RADIUS, tolerance: float = TOLERANCE, distance_unit: DISTANCE_UNIT_VALUE = DISTANCE_UNIT):
 
         self.name = name 
 
@@ -51,6 +57,7 @@ class EditorState:
         # Paremeters
         self.joints_radius: float = joint_radius
         self.tolerance: float = tolerance
+        self.distance_unit: DISTANCE_UNIT = distance_unit
 
     ### Add / Del Mechanism structure ###
     def add_point(self, x:float, y:float, name: str | None = None) -> Point2D:
@@ -200,7 +207,6 @@ class EditorState:
         self.motors.append(mt)
         return mt
 
-
     def del_motor(self, mt: Motor) -> None:
         if mt in self.motors:
             self.motors.remove(mt)
@@ -233,6 +239,13 @@ class EditorState:
             self.tolerance = float(tolerance)
         else:
             raise TypeError("'tolerance' must be int or float.")
+
+    def set_distance_unit(self, distance_unit: DISTANCE_UNIT_VALUE) -> None : 
+        if distance_unit in get_args(DISTANCE_UNIT_VALUE) : 
+            self.distance_unit = distance_unit
+        else : 
+            raise ValueError("")
+
 
     ### Mechanism constructors ###
     def build_mechanism(self) -> Mechanism:

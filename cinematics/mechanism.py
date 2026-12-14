@@ -6,7 +6,7 @@
 # File Created: Wednesday, 09 December 2026 10:00:21 PM    #
 # Author: Quentin CONANEC (quentin.conanec@gmail.com)      #
 # -------------------------------------------------------- #
-# Last Modified: Wednesday, 09 December 2026 10:15:35 PM   #
+# Last Modified: Monday, 14 December 2026 04:15:53 PM      #
 # Modified By: Quentin CONANEC (quentin.conanec@gmail.com) #
 # -------------------------------------------------------- #
 # Copyright: None                                          #
@@ -38,6 +38,8 @@ from .constants import (
     TOLERANCE,
     VECTORS_VALUE,
     SystemStatus,
+    DISTANCE_UNIT,
+    DISTANCE_UNIT_VALUE
 )
 from .geometry import Ground2D, Point2D, Segment2D, Structure2D, to_structure2d
 from .joints import Joint
@@ -78,6 +80,7 @@ class Mechanism:
         name: str | None = None,
         joint_radius: float | None = None,
         tolerance: float | None = None,
+        distance_unit: DISTANCE_UNIT_VALUE | None = None
     ) -> None:
 
         self.ground = ground
@@ -91,6 +94,7 @@ class Mechanism:
         self.name = name or "mechanism"
         self.joint_radius = joint_radius or JOINT_RADIUS
         self.tolerance = tolerance or TOLERANCE
+        self.distance_unit = distance_unit or DISTANCE_UNIT
 
         # Collect all points in the mechanism
         self.points: set[Point2D] = set()
