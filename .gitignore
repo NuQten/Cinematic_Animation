@@ -5,7 +5,7 @@
  * File Created: Monday, 14 December 2026 08:11:34 PM       *
  * Author: Quentin CONANEC (quentin.conanec@gmail.com)      *
  * -------------------------------------------------------- *
- * Last Modified: Monday, 14 December 2026 08:29:46 PM      *
+ * Last Modified: Monday, 14 December 2026 08:30:10 PM      *
  * Modified By: Quentin CONANEC (quentin.conanec@gmail.com) *
  * -------------------------------------------------------- *
  * Copyright: None                                          *
@@ -35,7 +35,7 @@ env/
 *.png
 *.gif
 *.mp4
-
+data/export/
 
 # Bin
 bin/
