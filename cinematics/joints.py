@@ -1,30 +1,59 @@
-import math
+# -*- coding: utf-8 -*-
+# ======================================================== #
+# File: cinematics/joints.py                               #
+# Project: Cinematic_Animation                             #
+# Encoding: utf-8                                          #
+# File Created: Wednesday, 09 December 2026 10:17:23 PM    #
+# Author: Quentin CONANEC (quentin.conanec@gmail.com)      #
+# -------------------------------------------------------- #
+# Last Modified: Monday, 14 December 2026 07:34:11 PM      #
+# Modified By: Quentin CONANEC (quentin.conanec@gmail.com) #
+# -------------------------------------------------------- #
+# Copyright: None                                          #
+# ======================================================== #
+
+"""2D kinematic joint models, constraint residuals, state extractors, and rendering."""
+
+from __future__ import annotations
+
 from abc import ABC, abstractmethod
-from math import atan2, cos, isclose, pi, sin, degrees
-from typing import Literal, overload, ClassVar
+from math import atan2, degrees, pi
+from typing import ClassVar
 
-import numpy as np
 import matplotlib.pyplot as plt
-import matplotlib.patches as patches
-import matplotlib.transforms as transforms
+import numpy as np
+from matplotlib import patches, transforms
 
-from .errors import JonctionError
-from .constants import Zorder, Colors, RAYON_LAISON
+from .constants import JOINT_RADIUS, Colors, JointName, ZOrder
+from .errors import JunctionError
 from .geometry import (
-    Droite2D,
+    Ground2D,
     Point2D,
     Segment2D,
     Structure2D,
-    Bati2D,
+    cross_2d,
     to_structure2d,
-    det_2_vector2d,
 )
+
 
 def _segment_kinematics(
     seg: Segment2D,
     kin: dict[int, tuple[np.ndarray, np.ndarray]],
 ) -> tuple[float, float]:
-    """Retourne (omega, alpha) d'un segment à partir des vitesses et accélérations de ses extrémités."""
+    """Compute angular velocity and acceleration of a rigid segment from endpoint kinematics.
+
+    Uses the rigid-body relations `omega = (r x dv) / ||r||^2` and
+    `alpha = (r x da) / ||r||^2` where `r = P2 - P1`.
+
+    Args:
+        seg (Segment2D): Rigid segment.
+        kin (dict[int, tuple[np.ndarray, np.ndarray]]): Map from `id(Point2D)` to
+            `(velocity, acceleration)`, each of shape `(2,)` [m/s, m/s^2].
+
+    Returns:
+        tuple[float, float]: `(omega, alpha)` angular velocity [rad/s] and
+            angular acceleration [rad/s^2].
+    """
     v1, a1 = kin[id(seg.point1)]
     v2, a2 = kin[id(seg.point2)]
 
@@ -39,7 +68,17 @@ def _segment_kinematics(
     omega = float((dx * dv[1] - dy * dv[0]) / L2)
     alpha = float((dx * da[1] - dy * da[0]) / L2)
     return omega, alpha
-class Liaison(ABC):
+
+
+class Joint(ABC):
+    """Abstract base class for 2D kinematic joints between two rigid structures.
+
+    Attributes:
+        STATE_KEYS (ClassVar[list[str]]): Keys returned by `get_state()`.
+        structure1 (Structure2D): First connected structure.
+        structure2 (Structure2D): Second connected structure.
+        dof_matrix (np.ndarray): 3x2 binary DOF table `[[Tx, Rx], [Ty, Ry], [Tz, Rz]]`.
+    """
 
     STATE_KEYS: ClassVar[list[str]]
 
@@ -47,57 +86,88 @@ class Liaison(ABC):
         self,
         structure1: Structure2D | Segment2D,
         structure2: Structure2D | Segment2D,
-        ddl: np.ndarray,
+        dof_matrix: np.ndarray,
     ) -> None:
+        """Initialize a kinematic joint between two distinct structures.
 
+        Args:
+            structure1 (Structure2D | Segment2D): First structure or segment.
+            structure2 (Structure2D | Segment2D): Second structure or segment.
+            dof_matrix (np.ndarray): Binary array of shape `(3, 2)` encoding free DOFs.
+
+        Raises:
+            ValueError: If `structure1` and `structure2` resolve to the same structure.
+        """
         self.structure1 = to_structure2d(structure1)
         self.structure2 = to_structure2d(structure2)
 
         if self.structure1 == self.structure2:
-            raise ValueError("Les deux structures doivent être différentes")
+            raise ValueError("The two structures must be distinct")
 
-        self.ddl = ddl
-        # 0: Pas de liberté / 1: Liberté
+        self.dof_matrix = dof_matrix
+        # 0: Constrained / 1: Free
         # (Tx, Rx)
         # (Ty, Ry)
         # (Tz, Rz)
 
     @property
-    def nb_ddl(self) -> int:
-        return np.sum(self.ddl)
+    def num_dof(self) -> int:
+        """Total number of unconstrained degrees of freedom."""
+        return np.sum(self.dof_matrix)
 
     def __str__(self) -> str:
-        return f"{self.__class__.__name__} entre {self.structure1.name} et {self.structure2.name} au point {self.centre.name}"
+        """Return a human-readable summary of the joint."""
+        return f"{self.__class__.__name__} between {self.structure1.name} and {self.structure2.name} at {self.center.name}"
 
     @property
     @abstractmethod
-    def centre(self) -> Point2D | None:
-        """Renvoi le centre de la liaison"""
+    def center(self) -> Point2D | None:
+        """Return the center point of the joint."""
 
     @abstractmethod
     def equations(self) -> list[float]:
-        """Retourne les contraintes scalaires de la liaison (doivent valoir 0.0)"""
+        """Return scalar constraint residuals for the joint (must vanish at equilibrium)."""
 
     @abstractmethod
-    def draw(self, ax: plt.Axes, rayon_liaison: float|None) -> plt.Axes: ...
+    def draw(self, ax: plt.Axes, joint_radius: float | None) -> plt.Axes:
+        """Render the joint symbol onto Matplotlib `Axes`."""
 
     @abstractmethod
-    def get_state(self) -> dict[str, float | np.ndarray]: ...
+    def get_state(self) -> dict[str, float | np.ndarray]:
+        """Return the current kinematic state dictionary for this joint."""
 
-class LiaisonPivot2D(Liaison):
+class RevoluteJoint2D(Joint):
+    """2D revolute (pin) joint allowing relative rotation `Rz` at a shared point.
 
-    STATE_KEYS: ClassVar[list[str]] = ['centre', 'angle', 'omega', 'alpha']
+    Attributes:
+        point1 (Point2D): Coincident anchor point on `structure1`.
+        point2 (Point2D): Coincident anchor point on `structure2`.
+    """
+
+    STATE_KEYS: ClassVar[list[str]] = ["center", "angle", "omega", "alpha"]
 
     def __init__(
         self,
-        structure1: Bati2D | Structure2D | Segment2D,
+        structure1: Ground2D | Structure2D | Segment2D,
         structure2: Structure2D | Segment2D,
         point1: Point2D,
         point2: Point2D | None = None,
     ) -> None:
+        """Initialize a 2D revolute joint at coincident points `point1` and `point2`.
 
-        # En 2D : Bloque Tx, Ty; Autorise : Rz
-        ddl = np.array(
+        Args:
+            structure1 (Ground2D | Structure2D | Segment2D): First structure.
+            structure2 (Structure2D | Segment2D): Second structure.
+            point1 (Point2D): Joint point belonging to `structure1`.
+            point2 (Point2D | None, optional): Joint point belonging to `structure2`.
+                Defaults to `point1` when shared.
+
+        Raises:
+            JunctionError: If points do not belong to their respective structures
+                or are not initially coincident.
+        """
+        # In 2D: locks Tx, Ty; allows Rz
+        dof_matrix = np.array(
             [
                 [0, 0],  # Tx, Rx
                 [0, 0],  # Ty, Ry
@@ -105,134 +175,169 @@ class LiaisonPivot2D(Liaison):
             ]
         )
 
-        super().__init__(structure1, structure2, ddl)
+        super().__init__(structure1, structure2, dof_matrix)
 
-        # Si un seul point passé alors on considère que le point1 est partagé entre les deux structures
+        # If a single point is passed, it is shared between both structures
         p1 = point1
         p2 = point2 if point2 is not None else point1
 
         if p1 not in self.structure1:
-            raise JonctionError(f"Le point {p1} n'appartient pas à la strucutre 1")
+            raise JunctionError(f"Point {p1} does not belong to structure 1")
         if p2 not in self.structure2:
-            raise JonctionError(f"Le point {p2} n'appartient pas à la strucutre 2")
+            raise JunctionError(f"Point {p2} does not belong to structure 2")
         if p1 != p2:
-            raise JonctionError(
-                "Les points doivent de la liaison pivot doivent être initialement superposés"
+            raise JunctionError(
+                "Revolute joint points must be initially coincident"
             )
 
         self.point1 = p1
         self.point2 = p2
 
-        u1 = self.structure1.segments[0].vector_director
-        u2 = self.structure2.segments[0].vector_director
-        self._angle_init = atan2(det_2_vector2d(u1, u2), float(u1 @ u2))
-
+        u1 = self.structure1.segments[0].direction_vector
+        u2 = self.structure2.segments[0].direction_vector
+        self._initial_angle = atan2(cross_2d(u1, u2), float(u1 @ u2))
 
     @property
-    def centre(self) -> Point2D:
+    def center(self) -> Point2D:
+        """Joint center `Point2D`."""
         return self.point1
 
     @property
-    def angle_relatif(self) -> float:
-        u1 = self.structure1.segments[0].vector_director
-        u2 = self.structure2.segments[0].vector_director
-        angle_now = atan2(det_2_vector2d(u1, u2), float(u1 @ u2))
-        angle_relatif = (angle_now - self._angle_init + pi)%(2*pi) - pi
+    def relative_angle(self) -> float:
+        """Relative rotation angle of `structure2` w.r.t. `structure1` in `[-pi, pi)` [rad]."""
+        u1 = self.structure1.segments[0].direction_vector
+        u2 = self.structure2.segments[0].direction_vector
+        angle_now = atan2(cross_2d(u1, u2), float(u1 @ u2))
+        relative_angle = (angle_now - self._initial_angle + pi) % (2 * pi) - pi
 
-        return angle_relatif
+        return relative_angle
 
     def equations(self) -> list[float]:
+        """Evaluate point-coincidence residuals `[x1 - x2, y1 - y2]` [m].
+
+        Returns:
+            list[float]: Two scalar position residuals [m].
+        """
         return [self.point1.x - self.point2.x, self.point1.y - self.point2.y]
 
-    def draw(self, ax: plt.Axes, rayon_liaison: float = RAYON_LAISON) -> plt.Axes:
+    def draw(self, ax: plt.Axes, joint_radius: float = JOINT_RADIUS) -> plt.Axes:
+        """Render concentric revolute-joint circles onto Matplotlib `Axes`.
 
-        rayon = rayon_liaison
+        Args:
+            ax (plt.Axes): Target Matplotlib axes.
+            joint_radius (float, optional): Outer circle radius [m]. Defaults to `JOINT_RADIUS`.
+
+        Returns:
+            plt.Axes: The updated axes.
+        """
+        radius = joint_radius
 
         color1 = self.structure1.color
         color2 = self.structure2.color
-        centre = self.centre
+        center = self.center
 
-        # 1. Cercle exterieur (structure 1)
-        cercle_ext = patches.Circle(
-            (centre.array), radius=rayon, facecolor=color1, zorder=Zorder.LIAISON
+        # 1. Outer circle (structure 1)
+        outer_circle = patches.Circle(
+            (center.array), radius=radius, facecolor=color1, zorder=ZOrder.JOINT
         )
-        ax.add_patch(cercle_ext)
+        ax.add_patch(outer_circle)
 
-        # 2. Blanc entre les deux segments
-        cercle_blanc = patches.Circle(
-            (centre.array),
-            radius=rayon * 0.8,
+        # 2. White spacer ring between the two circles
+        white_circle = patches.Circle(
+            (center.array),
+            radius=radius * 0.8,
             facecolor=Colors.WHITE,
-            zorder=Zorder.LIAISON,
+            zorder=ZOrder.JOINT,
         )
-        ax.add_patch(cercle_blanc)
+        ax.add_patch(white_circle)
 
-        # 3. Cercle interieur (structure 2) + segment lié au pivot
-        cercle_int = patches.Circle(
-            (centre.array), radius=rayon * 0.6, facecolor=color2, zorder=Zorder.LIAISON
+        # 3. Inner circle (structure 2) + segment linked to the pivot
+        inner_circle = patches.Circle(
+            (center.array), radius=radius * 0.6, facecolor=color2, zorder=ZOrder.JOINT
         )
-        ax.add_patch(cercle_int)
+        ax.add_patch(inner_circle)
 
-        # 4. Segment allant jusqu'au point central
+        # 4. Segment stubs extending to the center point
         vectors_pt = []
         for segment in self.structure2.segments:
-            if centre in segment:
-                if centre == segment.point1:
-                    vectors_pt.append((segment.vector_director, False))
+            if center in segment:
+                if center == segment.point1:
+                    vectors_pt.append((segment.direction_vector, False))
                 else:
-                    vectors_pt.append((segment.vector_director, True))
+                    vectors_pt.append((segment.direction_vector, True))
 
         for u, minus in vectors_pt:
             if minus:
-                x = [centre.x - u[0] * rayon, centre.x]
-                y = [centre.y - u[1] * rayon, centre.y]
+                x = [center.x - u[0] * radius, center.x]
+                y = [center.y - u[1] * radius, center.y]
             else:
-                x = [centre.x + u[0] * rayon, centre.x]
-                y = [centre.y + u[1] * rayon, centre.y]
+                x = [center.x + u[0] * radius, center.x]
+                y = [center.y + u[1] * radius, center.y]
 
-            ax.plot(x, y, color=color2, linewidth=2, zorder=Zorder.SEGMENT_LIAISON)
+            ax.plot(x, y, color=color2, linewidth=2, zorder=ZOrder.JOINT_SEGMENT)
 
         return ax
 
-    def get_state(self, kin:dict[int, tuple[np.ndarray, np.ndarray]] | None = None) -> dict[str, np.ndarray | float]:
+    def get_state(self, kin: dict[int, tuple[np.ndarray, np.ndarray]] | None = None) -> dict[str, np.ndarray | float]:
+        """Extract joint center, relative angle, angular velocity, and angular acceleration.
+
+        Args:
+            kin (dict[int, tuple[np.ndarray, np.ndarray]] | None, optional): Point
+                kinematics map `{id(Point2D): (v, a)}`.
+
+        Returns:
+            dict[str, np.ndarray | float]: Keys `center` `(2,)` [m], `angle` [rad],
+                `omega` [rad/s], `alpha` [rad/s^2].
+        """
         omega, alpha = 0.0, 0.0
-        if kin is not None : 
+        if kin is not None:
             w1, a1 = _segment_kinematics(self.structure1.segments[0], kin)
             w2, a2 = _segment_kinematics(self.structure2.segments[0], kin)
             omega = w2 - w1
             alpha = a2 - a1
-        
+
         return {
-            'centre': self.centre.array,
-            'angle': self.angle_relatif,
-            'omega': omega,
-            'alpha': alpha
+            "center": self.center.array,
+            "angle": self.relative_angle,
+            "omega": omega,
+            "alpha": alpha,
         }
 
-class LiaisonGlissiere2D(Liaison):
+class PrismaticJoint2D(Joint):
+    """2D prismatic (slider) joint allowing pure translation `Tx` along a guide segment.
 
-    STATE_KEYS: ClassVar[list[str]] = ['centre', 'course', 'vitese', 'acceleration']
+    Attributes:
+        rail_structure (Structure2D): Structure carrying the guide segment.
+        moving_structure (Structure2D): Translating structure.
+        guide_segment (Segment2D): Segment defining the translation axis.
+        sliding_point (Point2D): Point on `moving_structure` constrained to the rail.
+    """
+
+    STATE_KEYS: ClassVar[list[str]] = ["center", "displacement", "velocity", "acceleration"]
 
     def __init__(
         self,
-        structure_rail: Structure2D | Segment2D,
-        structure_mobile: Structure2D | Segment2D,
-        segment_directeur: Segment2D,
-        point_coulissant: Point2D,
+        rail_structure: Structure2D | Segment2D,
+        moving_structure: Structure2D | Segment2D,
+        guide_segment: Segment2D,
+        sliding_point: Point2D,
     ) -> None:
-        """Liaison glissière 2D reliant deux segment
+        """Initialize a 2D prismatic joint along `guide_segment`.
 
         Args:
-            segment1 (Segment2D): 1er Segment relié à la laisson glissière
-            segment2 (Segment2D): 2eme Segment relié à la laisson glissière
-            axe_translation (tuple[float, float] | Segment2D | float, optional): Defaults = (1,0, 0.0)
-                - tuple[float, float] : Vecteur directeur (Ux, Uy)
-                - Segment2D : Vecteur lié au segment
-                - float : phi [rad] [0; pi] -> (Ux, Uy) <=> (cos(phi), sin(phi))
+            rail_structure (Structure2D | Segment2D): Structure containing the rail.
+            moving_structure (Structure2D | Segment2D): Sliding structure.
+            guide_segment (Segment2D): Guide segment in `rail_structure`.
+            sliding_point (Point2D): Point in `moving_structure` initially on the rail.
+
+        Raises:
+            ValueError: If `guide_segment` is not in `rail_structure`,
+                `sliding_point` is not in `moving_structure`, or `sliding_point`
+                is not collinear with `guide_segment`.
         """
 
-        # En 2d : Bloque : Rx, Ty; Autorise : Tx
-        ddl = np.array(
+        # In 2D: locks Ty, Rz; allows Tx
+        dof_matrix = np.array(
             [
                 [1, 0],  # Tx, Rx
                 [0, 0],  # Ty, Ry
@@ -240,135 +345,135 @@ class LiaisonGlissiere2D(Liaison):
             ]
         )
 
-        super().__init__(structure_rail, structure_mobile, ddl)
+        super().__init__(rail_structure, moving_structure, dof_matrix)
 
-        self.structure_rail = self.structure1
-        self.structure_mobile = self.structure2
+        self.rail_structure = self.structure1
+        self.moving_structure = self.structure2
 
-        if segment_directeur not in self.structure_rail:
-            raise ValueError("Le segment directeur doit être à la structure de guidage")
-        if point_coulissant not in self.structure_mobile:
+        if guide_segment not in self.rail_structure:
+            raise ValueError("The guide segment must belong to the rail structure")
+        if sliding_point not in self.moving_structure:
             raise ValueError(
-                "Le point coulissant doit appartenir à la structure mobile"
+                "The sliding point must belong to the moving structure"
             )
-        if not segment_directeur.droite2D.is_include(point_coulissant):
+        if not guide_segment.line.contains_point(sliding_point):
             raise ValueError(
-                "Le point coulisant doit être initialement aligné sur le rail"
+                "The sliding point must be initially aligned on the rail"
             )
 
-        self.segment_directeur = segment_directeur
-        self.point_coulissant = point_coulissant
-        self._init_coo_point_coulissant = point_coulissant.array
+        self.guide_segment = guide_segment
+        self.sliding_point = sliding_point
+        self._initial_sliding_coords = sliding_point.array
 
-        # Initial value
-        self._ref_segment_mobile = self.structure2.segments[0]
-        u_rail = self.segment_directeur.vector_director
-        u_guide = self._ref_segment_mobile.vector_director
+        # Initial relative angle
+        self._ref_moving_segment = self.structure2.segments[0]
+        u_rail = self.guide_segment.direction_vector
+        u_guide = self._ref_moving_segment.direction_vector
         dot0 = u_rail @ u_guide
-        det0 = det_2_vector2d(u_rail, u_guide)
+        det0 = cross_2d(u_rail, u_guide)
         self._initial_theta = atan2(det0, dot0)
 
     @property
-    def vector_director(self) -> np.ndarray:
-        """Vecteur unitaire directeur u de la translation"""
-        return self.segment_directeur.vector_director
+    def direction_vector(self) -> np.ndarray:
+        """Unit direction vector u of the translation axis."""
+        return self.guide_segment.direction_vector
 
     @property
-    def vector_normal(self) -> np.ndarray:
-        """Vecteur normal v de la translation (+90° à la translation)"""
-        return self.segment_directeur.vector_normal
+    def normal_vector(self) -> np.ndarray:
+        """Unit normal vector v (+90 deg relative to translation axis)."""
+        return self.guide_segment.normal_vector
 
     @property
     def angle_from_ux(self) -> float:
-        """Angle d'inclinaison de la glissière par rapport au vecteur directeur x"""
-        u = self.vector_director
+        """Inclination angle of the prismatic axis relative to +x."""
+        u = self.direction_vector
         return atan2(u[1], u[0])
 
     @property
-    def centre(self) -> Point2D:
-        """Point central représentant la liaison glissière"""
-        return self.point_coulissant
+    def center(self) -> Point2D:
+        """Center point representing the prismatic joint."""
+        return self.sliding_point
 
     @property
-    def course_relative(self) -> float: 
-        pt = self.point_coulissant
-        dx = pt.x - self._init_coo_point_coulissant[0]
-        dy = pt.y - self._init_coo_point_coulissant[1]
-        course = (dx**2 + dy**2)**0.5
+    def relative_displacement(self) -> float:
+        pt = self.sliding_point
+        dx = pt.x - self._initial_sliding_coords[0]
+        dy = pt.y - self._initial_sliding_coords[1]
+        displacement = (dx**2 + dy**2) ** 0.5
         du = np.array([dx, dy])
-        u = self.vector_director 
-        if du @ u == 0 : 
+        u = self.direction_vector
+        if du @ u == 0:
             return 0.0
-        elif du @ u > 0 :
-            return course
-        else : 
-            return -course
+        elif du @ u > 0:
+            return displacement
+        else:
+            return -displacement
 
     def __str__(self):
-        return f"Liaison glissiere entre {self.structure1} et {self.structure2} avec le rail {self.segment_directeur} et le point coulissant {self.point_coulissant}"
+        return f"PrismaticJoint2D between {self.structure1} and {self.structure2} with rail {self.guide_segment} and sliding point {self.sliding_point}"
 
     def equations(self) -> list[float]:
 
-        # 1. Décollement normal : distance projetée sur la normal v
-        pt_rail = self.segment_directeur.point1
-        dx = self.point_coulissant.x - pt_rail.x
-        dy = self.point_coulissant.y - pt_rail.y
-        v = self.vector_normal
-        decollement = dx * v[0] + dy * v[1]  # Si 0 pas de décollement
+        # 1. Normal separation: distance projected onto normal vector v
+        pt_rail = self.guide_segment.point1
+        dx = self.sliding_point.x - pt_rail.x
+        dy = self.sliding_point.y - pt_rail.y
+        v = self.normal_vector
+        normal_separation = dx * v[0] + dy * v[1]
 
-        # 2. Orientation relative bloquée
-        u_rail = self.segment_directeur.vector_director
-        u_guide = self._ref_segment_mobile.vector_director
+        # 2. Locked relative orientation
+        u_rail = self.guide_segment.direction_vector
+        u_guide = self._ref_moving_segment.direction_vector
         dot = u_rail @ u_guide
-        det = det_2_vector2d(u_rail, u_guide)
+        det = cross_2d(u_rail, u_guide)
         actual_theta = atan2(det, dot)
         d_theta = (actual_theta - self._initial_theta + pi) % (2 * pi) - pi
 
-        return [decollement, d_theta]
+        return [normal_separation, d_theta]
 
     def draw(
         self,
         ax: plt.Axes,
-        rayon_liaison: float = RAYON_LAISON
+        joint_radius: float = JOINT_RADIUS,
     ) -> plt.Axes:
 
-        longeur = 4*rayon_liaison
-        largeur = 2*rayon_liaison
+        length = 4 * joint_radius
+        width = 2 * joint_radius
 
-        centre = self.centre
+        center = self.center
         angle_x_rad = self.angle_from_ux
         angle_x_deg = degrees(angle_x_rad)
-        color2 = self.structure_mobile.color
+        color2 = self.moving_structure.color
 
         # 1. Rotation
         rotation = (
-            transforms.Affine2D().rotate_deg_around(centre.x, centre.y, angle_x_deg)
+            transforms.Affine2D().rotate_deg_around(center.x, center.y, angle_x_deg)
             + ax.transData
         )
 
-        # 2. Rectangle couleur
-        bas_gauche = (centre.x - longeur / 2, centre.y - largeur / 2)
+        # 2. Outer colored rectangle
+        bottom_left = (center.x - length / 2, center.y - width / 2)
         rect = patches.Rectangle(
-            bas_gauche,
-            width=longeur,
-            height=largeur,
+            bottom_left,
+            width=length,
+            height=width,
             facecolor=color2,
-            zorder=Zorder.LIAISON,
+            zorder=ZOrder.JOINT,
             transform=rotation,
         )
         ax.add_patch(rect)
 
-        # 3. Interieur rectangle blanc
-        d_side = 0.2 * min(longeur, largeur)
-        longeur -= d_side
-        largeur -= d_side
-        bas_gauche = (centre.x - longeur / 2, centre.y - largeur / 2)
+        # 3. Inner white rectangle
+        d_side = 0.2 * min(length, width)
+        length -= d_side
+        width -= d_side
+        bottom_left = (center.x - length / 2, center.y - width / 2)
         rect = patches.Rectangle(
-            bas_gauche,
-            width=longeur,
-            height=largeur,
+            bottom_left,
+            width=length,
+            height=width,
             facecolor=Colors.WHITE,
-            zorder=Zorder.LIAISON,
+            zorder=ZOrder.JOINT,
             transform=rotation,
         )
         ax.add_patch(rect)
@@ -378,18 +483,31 @@ class LiaisonGlissiere2D(Liaison):
     def _slide_kinematics(
         self, kin: dict[int, tuple[np.ndarray, np.ndarray]]
     ) -> tuple[float, float]:
-        p1 = self.segment_directeur.point1
-        m = self.point_coulissant
+        """Compute sliding velocity and acceleration along the moving rail frame.
+
+        Applies the moving-frame transport relation along unit rail axis `u`
+        (with normal `n` and rail angular kinematics `w_rail`, `alpha_rail`):
+        `s_dot = vr · u`
+        `s_ddot = ar · u + 2*w_rail*(vr · n) + alpha_rail*(r · n) - w_rail^2*(r · u)`
+
+        Args:
+            kin (dict[int, tuple[np.ndarray, np.ndarray]]): Point kinematics map.
+
+        Returns:
+            tuple[float, float]: `(s_dot, s_ddot)` [m/s, m/s^2].
+        """
+        p1 = self.guide_segment.point1
+        m = self.sliding_point
         v1, a1 = kin[id(p1)]
         vm, am = kin[id(m)]
 
-        u = self.vector_director
-        n = self.vector_normal
+        u = self.direction_vector
+        n = self.normal_vector
         r = np.array([m.x - p1.x, m.y - p1.y])
         vr = vm - v1
         ar = am - a1
 
-        w_rail, alpha_rail = _segment_kinematics(self.segment_directeur, kin)
+        w_rail, alpha_rail = _segment_kinematics(self.guide_segment, kin)
         s_dot = float(vr @ u)
         s_ddot = float(
             (ar @ u)
@@ -402,35 +520,44 @@ class LiaisonGlissiere2D(Liaison):
     def get_state(
         self, kin: dict[int, tuple[np.ndarray, np.ndarray]] | None = None
     ) -> dict[str, np.ndarray | float]:
-        v_gliss, a_gliss = 0.0, 0.0
-        if kin is not None : 
-            v_gliss, a_gliss = self._slide_kinematics(kin)
+        v_slide, a_slide = 0.0, 0.0
+        if kin is not None:
+            v_slide, a_slide = self._slide_kinematics(kin)
 
         return {
-            "centre": self.centre.array.copy(),
-            "course": self.course_relative,
-            "vitesse": v_gliss,
-            "acceleration": a_gliss,
+            "center": self.center.array.copy(),
+            "displacement": self.relative_displacement,
+            "velocity": v_slide,
+            "acceleration": a_slide,
         }
 
 
-class LiaisonPivotGlissant2D(LiaisonGlissiere2D):
+class PinSlotJoint2D(PrismaticJoint2D):
+    """2D pin-in-slot (revolute-prismatic) joint allowing translation `Tx` and rotation `Rz`."""
 
-    STATE_KEYS: ClassVar[list[str]] = ['centre', 'angle', 'omega', 'alpha', 'course', 'vitesse', 'acceleration']
+    STATE_KEYS: ClassVar[list[str]] = [
+        "center",
+        "angle",
+        "omega",
+        "alpha",
+        "displacement",
+        "velocity",
+        "acceleration",
+    ]
 
     def __init__(
         self,
-        structure_rail: Bati2D | Structure2D | Segment2D,
-        structure_mobile: Structure2D | Segment2D,
-        segment_directeur: Segment2D,
-        point_coulissant: Point2D,
+        rail_structure: Ground2D | Structure2D | Segment2D,
+        moving_structure: Structure2D | Segment2D,
+        guide_segment: Segment2D,
+        sliding_point: Point2D,
     ) -> None:
 
         super().__init__(
-            structure_rail, structure_mobile, segment_directeur, point_coulissant
+            rail_structure, moving_structure, guide_segment, sliding_point
         )
 
-        self.ddl = np.array(
+        self.dof_matrix = np.array(
             [
                 [1, 0],  # Tx, Rx
                 [0, 0],  # Ty, Ry
@@ -438,169 +565,160 @@ class LiaisonPivotGlissant2D(LiaisonGlissiere2D):
             ]
         )
 
-        u1 = self.structure1.segments[0].vector_director
-        u2 = self.structure2.segments[0].vector_director
-        self._angle_init = atan2(det_2_vector2d(u1, u2), float(u1 @ u2))
-
+        u1 = self.structure1.segments[0].direction_vector
+        u2 = self.structure2.segments[0].direction_vector
+        self._initial_angle = atan2(cross_2d(u1, u2), float(u1 @ u2))
 
     @property
-    def angle_relatif(self) -> float:
-        u1 = self.structure1.segments[0].vector_director
-        u2 = self.structure2.segments[0].vector_director
-        angle_now = atan2(det_2_vector2d(u1, u2), float(u1 @ u2))
-        angle_relatif = (angle_now - self._angle_init + pi)%(2*pi) - pi
+    def relative_angle(self) -> float:
+        u1 = self.structure1.segments[0].direction_vector
+        u2 = self.structure2.segments[0].direction_vector
+        angle_now = atan2(cross_2d(u1, u2), float(u1 @ u2))
+        relative_angle = (angle_now - self._initial_angle + pi) % (2 * pi) - pi
 
-        return angle_relatif
+        return relative_angle
 
     def equations(self) -> list[float]:
 
-        pt_rail = self.segment_directeur.point1
-        dx = self.point_coulissant.x - pt_rail.x
-        dy = self.point_coulissant.y - pt_rail.y
-        v = self.vector_normal
+        pt_rail = self.guide_segment.point1
+        dx = self.sliding_point.x - pt_rail.x
+        dy = self.sliding_point.y - pt_rail.y
+        v = self.normal_vector
 
         return [dx * v[0] + dy * v[1]]
 
     def draw(
         self,
         ax: plt.Axes,
-        rayon_liaison: float = RAYON_LAISON
+        joint_radius: float = JOINT_RADIUS,
     ) -> plt.Axes:
 
-        longeur = 4*rayon_liaison
-        largeur = 2*rayon_liaison
-        rayon = rayon_liaison
+        length = 4 * joint_radius
+        width = 2 * joint_radius
+        radius = joint_radius
 
-        centre = self.centre
+        center = self.center
         angle_x_rad = self.angle_from_ux
         angle_x_deg = degrees(angle_x_rad)
-        color1 = self.structure_rail.color
-        color2 = self.structure_mobile.color
+        color1 = self.rail_structure.color
+        color2 = self.moving_structure.color
 
         # 1. Rotation
         rotation = (
-            transforms.Affine2D().rotate_deg_around(centre.x, centre.y, angle_x_deg)
+            transforms.Affine2D().rotate_deg_around(center.x, center.y, angle_x_deg)
             + ax.transData
         )
 
-        # 2. Rectangle couleur
-        bas_gauche = (centre.x - longeur / 2, centre.y - largeur / 2)
+        # 2. Outer colored rectangle
+        bottom_left = (center.x - length / 2, center.y - width / 2)
         rect = patches.Rectangle(
-            bas_gauche,
-            width=longeur,
-            height=largeur,
+            bottom_left,
+            width=length,
+            height=width,
             facecolor=color2,
-            zorder=Zorder.LIAISON,
+            zorder=ZOrder.JOINT,
             transform=rotation,
         )
         ax.add_patch(rect)
 
-        # 3. Interieur rectangle blanc
-        d_side = 0.2 * min(longeur, largeur)
-        longeur -= d_side
-        largeur -= d_side
-        bas_gauche = (centre.x - longeur / 2, centre.y - largeur / 2)
+        # 3. Inner white rectangle
+        d_side = 0.2 * min(length, width)
+        length -= d_side
+        width -= d_side
+        bottom_left = (center.x - length / 2, center.y - width / 2)
         rect = patches.Rectangle(
-            bas_gauche,
-            width=longeur,
-            height=largeur,
+            bottom_left,
+            width=length,
+            height=width,
             facecolor=Colors.WHITE,
-            zorder=Zorder.LIAISON,
+            zorder=ZOrder.JOINT,
             transform=rotation,
         )
         ax.add_patch(rect)
 
-        # 4. Cercle exterieur (structure 1)
-        cercle_ext = patches.Circle(
-            (centre.array), radius=rayon, facecolor=color2, zorder=Zorder.LIAISON
+        # 4. Outer circle (moving structure)
+        outer_circle = patches.Circle(
+            (center.array), radius=radius, facecolor=color2, zorder=ZOrder.JOINT
         )
-        ax.add_patch(cercle_ext)
+        ax.add_patch(outer_circle)
 
-        # 5. Blanc entre les deux segments
-        cercle_blanc = patches.Circle(
-            (centre.array),
-            radius=rayon * 0.8,
+        # 5. White spacer ring
+        white_circle = patches.Circle(
+            (center.array),
+            radius=radius * 0.8,
             facecolor=Colors.WHITE,
-            zorder=Zorder.LIAISON,
+            zorder=ZOrder.JOINT,
         )
-        ax.add_patch(cercle_blanc)
+        ax.add_patch(white_circle)
 
-        # 6. Cercle interieur (structure 2) + segment lié au pivot
-        cercle_int = patches.Circle(
-            (centre.array), radius=rayon * 0.6, facecolor=color1, zorder=Zorder.LIAISON
+        # 6. Inner circle (rail structure)
+        inner_circle = patches.Circle(
+            (center.array), radius=radius * 0.6, facecolor=color1, zorder=ZOrder.JOINT
         )
-        ax.add_patch(cercle_int)
+        ax.add_patch(inner_circle)
 
-        # 7. Segment allant jusqu'au point central
+        # 7. Segment stubs extending to the center point
         vectors_pt = []
-        for segment in self.structure_mobile.segments:
-            if self.point_coulissant in segment:
-                if self.point_coulissant == segment.point1:
-                    vectors_pt.append((segment.vector_director, False))
+        for segment in self.moving_structure.segments:
+            if self.sliding_point in segment:
+                if self.sliding_point == segment.point1:
+                    vectors_pt.append((segment.direction_vector, False))
                 else:
-                    vectors_pt.append((segment.vector_director, True))
+                    vectors_pt.append((segment.direction_vector, True))
 
-        distance = (largeur**2 + longeur**2) ** 0.5
+        distance = (width**2 + length**2) ** 0.5
         for u, minus in vectors_pt:
-            # u est le vector_director du segment (normalisé, repère monde).
-            # Le point sur le bord du cercle est simplement centre ± rayon*u.
-            # Si minus=True  → le point coulissant est point2 du segment, donc
-            #   le segment part vers -u depuis le centre : border est à -u.
-            # Si minus=False → le segment part vers +u depuis le centre : border est à +u.
             if minus:
-                border_x = centre.x - rayon * u[0]
-                border_y = centre.y - rayon * u[1]
-                x = [centre.x - u[0] * distance, border_x]
-                y = [centre.y - u[1] * distance, border_y]
+                border_x = center.x - radius * u[0]
+                border_y = center.y - radius * u[1]
+                x = [center.x - u[0] * distance, border_x]
+                y = [center.y - u[1] * distance, border_y]
             else:
-                border_x = centre.x + rayon * u[0]
-                border_y = centre.y + rayon * u[1]
-                x = [centre.x + u[0] * distance, border_x]
-                y = [centre.y + u[1] * distance, border_y]
-            ax.plot(x, y, color=color2, linewidth=2, zorder=Zorder.SEGMENT_LIAISON)
+                border_x = center.x + radius * u[0]
+                border_y = center.y + radius * u[1]
+                x = [center.x + u[0] * distance, border_x]
+                y = [center.y + u[1] * distance, border_y]
+            ax.plot(x, y, color=color2, linewidth=2, zorder=ZOrder.JOINT_SEGMENT)
 
         return ax
 
     def get_state(
         self, kin: dict[int, tuple[np.ndarray, np.ndarray]] | None = None
     ) -> dict[str, np.ndarray | float]:
-        omega, alpha, v_gliss, a_gliss = 0.0, 0.0, 0.0, 0.0
+        omega, alpha, v_slide, a_slide = 0.0, 0.0, 0.0, 0.0
         if kin is not None:
             w1, a1 = _segment_kinematics(self.structure1.segments[0], kin)
             w2, a2 = _segment_kinematics(self.structure2.segments[0], kin)
             omega = w2 - w1
             alpha = a2 - a1
-            v_gliss, a_gliss = self._slide_kinematics(kin)
+            v_slide, a_slide = self._slide_kinematics(kin)
 
         return {
-            "centre": self.centre.array.copy(),
-            "angle": self.angle_relatif,
+            "center": self.center.array.copy(),
+            "angle": self.relative_angle,
             "omega": omega,
             "alpha": alpha,
-            "course": self.course_relative,
-            "vitesse": v_gliss,
-            "acceleration": a_gliss,
+            "displacement": self.relative_displacement,
+            "velocity": v_slide,
+            "acceleration": a_slide,
         }
 
-class LiaisonEncastrement2D(Liaison):
 
-    STATE_KEYS: ClassVar[list[str]] = ['centre']
+class FixedJoint2D(Joint):
+    """2D fixed (clamped/weld) joint locking all three planar DOFs `(Tx, Ty, Rz)`."""
+
+    STATE_KEYS: ClassVar[list[str]] = ["center"]
 
     def __init__(
         self,
-        structure1: Bati2D | Structure2D | Segment2D,
-        structure2: Bati2D | Structure2D | Segment2D,
+        structure1: Ground2D | Structure2D | Segment2D,
+        structure2: Ground2D | Structure2D | Segment2D,
         point1: Point2D,
         point2: Point2D | None = None,
     ) -> None:
-        """Liaison encastrement 2D reliant deux segments
+        """2D fixed (clamped) joint connecting two structures."""
 
-        Args:
-            segment1 (Segment2D): 1er segment relié à la liaison encastrement
-            segment2 (Segment2D): 2eme segment relié à la liaison encastrement
-        """
-
-        ddl = np.array(
+        dof_matrix = np.array(
             [
                 [0, 0],  # Tx, Rx
                 [0, 0],  # Ty, Ry
@@ -608,46 +726,46 @@ class LiaisonEncastrement2D(Liaison):
             ]
         )
 
-        super().__init__(structure1, structure2, ddl)
+        super().__init__(structure1, structure2, dof_matrix)
 
         self.point1 = point1
         self.point2 = point2 if point2 is not None else point1
 
         if self.point1 not in self.structure1:
-            raise JonctionError(
-                f"Le point {self.point1} n'appartient pas à la structure 1"
+            raise JunctionError(
+                f"Point {self.point1} does not belong to structure 1"
             )
         if self.point2 not in self.structure2:
-            raise JonctionError(
-                f"Le point {self.point2} n'appartient pas à la structure 2"
+            raise JunctionError(
+                f"Point {self.point2} does not belong to structure 2"
             )
         if self.point1 != self.point2:
-            raise JonctionError(
-                "Les points d'encastrement doivent être initialement superposés"
+            raise JunctionError(
+                "Fixed joint points must be initially coincident"
             )
 
         self._ref_seg1 = self.structure1.segments[0]
         self._ref_seg2 = self.structure2.segments[0]
 
-        # Define initial angle betwenn segment1 et segment2
-        u1 = self._ref_seg1.vector_director
-        u2 = self._ref_seg2.vector_director
+        # Initial relative angle between structure 1 and structure 2
+        u1 = self._ref_seg1.direction_vector
+        u2 = self._ref_seg2.direction_vector
         dot = u1 @ u2
-        det = det_2_vector2d(u1, u2)
+        det = cross_2d(u1, u2)
         self._initial_theta = atan2(det, dot)
 
     @property
-    def centre(self) -> Point2D:
+    def center(self) -> Point2D:
         return self.point1
 
     def equations(self) -> list[float]:
 
-        u1 = self._ref_seg1.vector_director
-        u2 = self._ref_seg2.vector_director
+        u1 = self._ref_seg1.direction_vector
+        u2 = self._ref_seg2.direction_vector
         dot = u1 @ u2
-        det = det_2_vector2d(u1, u2)
-        actuel_theta = atan2(det, dot)
-        rotation = (actuel_theta - self._initial_theta + pi) % (2 * pi) - pi
+        det = cross_2d(u1, u2)
+        current_theta = atan2(det, dot)
+        rotation = (current_theta - self._initial_theta + pi) % (2 * pi) - pi
 
         return [
             self.point1.x - self.point2.x,
@@ -655,30 +773,39 @@ class LiaisonEncastrement2D(Liaison):
             rotation,
         ]
 
-    def draw(self, ax: plt.Axes, rayon_liaison: float = RAYON_LAISON) -> plt.Axes:
+    def draw(self, ax: plt.Axes, joint_radius: float = JOINT_RADIUS) -> plt.Axes:
 
-        largeur = 2*rayon_liaison
+        width = 2 * joint_radius
 
-        centre = self.centre
-        bas_gauche = (centre.x - largeur / 2, centre.y - largeur / 2)
-        carre = patches.Rectangle(
-            bas_gauche,
-            width=largeur,
-            height=largeur,
+        center = self.center
+        bottom_left = (center.x - width / 2, center.y - width / 2)
+        square = patches.Rectangle(
+            bottom_left,
+            width=width,
+            height=width,
             facecolor=Colors.BLACK,
-            zorder=Zorder.LIAISON,
+            zorder=ZOrder.JOINT,
         )
 
-        ax.add_patch(carre)
+        ax.add_patch(square)
+        return ax
 
-    def get_state(self) -> dict[str, np.ndarray]:
-        return {
-            'centre': self.centre.array.copy()
-        }
+    def get_state(
+        self, kin: dict[int, tuple[np.ndarray, np.ndarray]] | None = None
+    ) -> dict[str, np.ndarray]:
+        return {"center": self.center.array.copy()}
 
-# TODO : Créer liaison ponctuelle si utile (à voir)
-class LiaisonPonctuelle2D(Liaison):
+
+# TODO: Implement point-on-curve joint if needed
+class PointOnCurveJoint2D(Joint):
     pass
+
+JOINT: dict[str, Joint] = {
+    JointName.REVOLUTE: RevoluteJoint2D,
+    JointName.PRISMATIC: PrismaticJoint2D,
+    JointName.PIN_SLOT: PinSlotJoint2D,
+    JointName.FIXED: FixedJoint2D,
+} 
 
 
 if __name__ == "__main__":

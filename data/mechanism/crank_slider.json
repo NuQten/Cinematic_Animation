@@ -1,0 +1,117 @@
+{
+    "name": "bielle_manivelle",
+    "points": [
+        {
+            "id": "pt_0",
+            "name": "O",
+            "x": 0.0,
+            "y": 0.0
+        },
+        {
+            "id": "pt_1",
+            "name": "R2",
+            "x": 8.0,
+            "y": 0.0
+        },
+        {
+            "id": "pt_2",
+            "name": "A",
+            "x": 0.0,
+            "y": 2.0
+        },
+        {
+            "id": "pt_3",
+            "name": "B",
+            "x": 4.0,
+            "y": 0.0
+        }
+    ],
+    "segments": [
+        {
+            "id": "seg_0",
+            "point1": "pt_0",
+            "point2": "pt_1",
+            "color": "black"
+        },
+        {
+            "id": "seg_1",
+            "point1": "pt_0",
+            "point2": "pt_2",
+            "color": "royalblue"
+        },
+        {
+            "id": "seg_2",
+            "point1": "pt_2",
+            "point2": "pt_3",
+            "color": "crimson"
+        }
+    ],
+    "structures": [
+        {
+            "id": "st_0",
+            "name": "Bati",
+            "segments": [
+                "seg_0"
+            ],
+            "color": "black"
+        },
+        {
+            "id": "st_1",
+            "name": "Manivelle",
+            "segments": [
+                "seg_1"
+            ],
+            "color": "royalblue"
+        },
+        {
+            "id": "st_2",
+            "name": "Bielle",
+            "segments": [
+                "seg_2"
+            ],
+            "color": "crimson"
+        }
+    ],
+    "bati": {
+        "bati": "st_0",
+        "point": "pt_1",
+        "orientation": "x",
+        "inverser": false,
+        "color": "black"
+    },
+    "liaisons": [
+        {
+            "type": "LiaisonPivot2D",
+            "structure1": "st_0",
+            "structure2": "st_1",
+            "point1": "pt_0",
+            "point2": "pt_0"
+        },
+        {
+            "type": "LiaisonPivot2D",
+            "structure1": "st_1",
+            "structure2": "st_2",
+            "point1": "pt_2",
+            "point2": "pt_2"
+        },
+        {
+            "type": "LiaisonPivotGlissant2D",
+            "structure_rail": "st_0",
+            "structure_mobile": "st_2",
+            "segment_directeur": "seg_0",
+            "point_coulissant": "pt_3"
+        }
+    ],
+    "moteurs": [
+        {
+            "type": "MotorRotatif2D",
+            "segment": "seg_1",
+            "angle_initial": 1.5707963267948966,
+            "vitesse_angulaire": 0.7853981633974483,
+            "angle_min": null,
+            "angle_max": null
+        }
+    ],
+    "rayon_liaison": 0.2,
+    "tolerance": 1e-10
+}

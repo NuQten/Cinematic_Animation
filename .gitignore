@@ -6,6 +6,8 @@ __pycache__/
 # Test
 test/
 .pytest_cache/
+*.coverage
+.hypothesis/
 
 # Caches et environnements
 .venv/
@@ -20,6 +22,16 @@ env/
 *.png
 *.gif
 *.mp4
+data/export/
 
 # Bin
 bin/
+
+# Packaging / build artifacts
+build/
+dist/
+*.egg-info/
+
+# IA Agents
+.agent/
+graphify-out/
