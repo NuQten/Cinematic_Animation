@@ -6,7 +6,7 @@
 # File Created: Monday, 14 December 2026 06:25:50 PM       #
 # Author: Quentin CONANEC (quentin.conanec@gmail.com)      #
 # -------------------------------------------------------- #
-# Last Modified: Monday, 14 December 2026 07:20:49 PM      #
+# Last Modified: Monday, 14 December 2026 07:24:30 PM      #
 # Modified By: Quentin CONANEC (quentin.conanec@gmail.com) #
 # -------------------------------------------------------- #
 # Copyright: None                                          #
@@ -106,9 +106,9 @@ class MechanismGUI:
         menubar.add_cascade(label="Simulation", menu=sim_menu)
 
         mech_menu = tk.Menu(menubar, tearoff=0)
-        mech_menu.add_command(label="Parameters...", command=self._on_edit_parameters)
+        mech_menu.add_command(label="Mechanism Options...", command=self._on_edit_parameters)
         sim_menu.add_command(label="Display Options...", command=self._on_display_options)
-        menubar.add_cascade(label="Mechanism Options...", menu=mech_menu)
+        menubar.add_cascade(label="Options", menu=mech_menu)
 
         self.root.config(menu=menubar)
 
