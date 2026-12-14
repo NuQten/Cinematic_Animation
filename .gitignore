@@ -6,8 +6,6 @@ __pycache__/
 # Test
 test/
 .pytest_cache/
-*.coverage
-.hypothesis/
 
 # Caches et environnements
 .venv/
@@ -27,11 +25,10 @@ data/export/
 # Bin
 bin/
 
+# Data
+data/
+
 # Packaging / build artifacts
 build/
 dist/
 *.egg-info/
-
-# IA Agents
-.agent/
-graphify-out/
