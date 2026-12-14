@@ -6,7 +6,7 @@
 # File Created: Thursday, 10 December 2026 10:25:04 PM     #
 # Author: Quentin CONANEC (quentin.conanec@gmail.com)      #
 # -------------------------------------------------------- #
-# Last Modified: Monday, 14 December 2026 06:58:34 PM      #
+# Last Modified: Monday, 14 December 2026 07:19:35 PM      #
 # Modified By: Quentin CONANEC (quentin.conanec@gmail.com) #
 # -------------------------------------------------------- #
 # Copyright: None                                          #
@@ -81,15 +81,50 @@ class MechanismViewport(ttk.Frame):
             self.ax.set_ylim(ymin, ymax)
 
 
-    def draw_editor(self, state: EditorState) -> None: 
-        self.ax.clear() 
-        for sg in state.segments: sg.draw(self.ax, color=sg.color)
-        for st in state.structures: st.draw(self.ax, color=st.color)
-        if state.ground is not None : state.ground.draw(self.ax)
-        for jt in state.joints: jt.draw(self.ax, state.joints_radius)
-        for pt in state.points: 
-            self.ax.plot(pt.x, pt.y, "o", markersize = 5, zorder = 6)
-            self.ax.annotate(pt.name, (pt.x, pt.y), textcoords="offset points", xytext=(6, 6))
+    def draw_editor(
+        self,
+        state: EditorState,
+        show_point_labels: bool = True,
+        show_structure_labels: bool = True,
+    ) -> None:
+        self.ax.clear()
+        for sg in state.segments:
+            sg.draw(self.ax, color=sg.color)
+        for st in state.structures:
+            st.draw(self.ax, color=st.color)
+            if show_structure_labels and st.name and len(st.points) > 0:
+                gx = sum(p.x for p in st.points) / len(st.points)
+                gy = sum(p.y for p in st.points) / len(st.points)
+                self.ax.annotate(
+                    st.name,
+                    xy=(gx, gy),
+                    xytext=(0, -12),
+                    textcoords="offset points",
+                    ha="center",
+                    fontsize=8.5,
+                    fontstyle="italic",
+                    color=st.color,
+                    bbox={
+                        "boxstyle": "round,pad=0.2",
+                        "facecolor": "white",
+                        "edgecolor": st.color,
+                        "alpha": 0.85,
+                    },
+                    zorder=45,
+                )
+        if state.ground is not None:
+            state.ground.draw(self.ax)
+        for jt in state.joints:
+            jt.draw(self.ax, state.joints_radius)
+        for pt in state.points:
+            self.ax.plot(pt.x, pt.y, "o", markersize=5, zorder=6)
+            if show_point_labels:
+                self.ax.annotate(
+                    pt.name,
+                    (pt.x, pt.y),
+                    textcoords="offset points",
+                    xytext=(6, 6),
+                )
 
         self._configure_axes(state.name, state.distance_unit)
         self.canvas.draw_idle()
@@ -99,17 +134,29 @@ class MechanismViewport(ttk.Frame):
         self,
         mechanism: Mechanism,
         frame_idx: int,
+        show_point_labels: bool = True,
+        show_structure_labels: bool = True,
         show_vectors: bool = False,
         vectors_value: str = "all",
         vectors_scales_v: float = 0.0,
         vectors_scales_a: float = 0.0,
     ) -> None:
+        labels_arg: list[object] | bool
+        if show_point_labels and show_structure_labels:
+            labels_arg = True
+        elif not show_point_labels and not show_structure_labels:
+            labels_arg = False
+        else:
+            labels_arg = [
+                *(mechanism.moving_points if show_point_labels else ()),
+                *(mechanism.structures if show_structure_labels else ()),
+            ]
 
         self.ax.clear()
         mechanism.draw(
             self.ax,
             frame=frame_idx,
-            show_labels=True,
+            show_labels=labels_arg,  # type: ignore[arg-type]
             show_trajectories=True,
             show_vectors=show_vectors,
             vectors_value=vectors_value,  # type: ignore[arg-type]

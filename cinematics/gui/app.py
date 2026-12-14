@@ -6,7 +6,7 @@
 # File Created: Monday, 14 December 2026 06:25:50 PM       #
 # Author: Quentin CONANEC (quentin.conanec@gmail.com)      #
 # -------------------------------------------------------- #
-# Last Modified: Monday, 14 December 2026 07:08:49 PM      #
+# Last Modified: Monday, 14 December 2026 07:20:49 PM      #
 # Modified By: Quentin CONANEC (quentin.conanec@gmail.com) #
 # -------------------------------------------------------- #
 # Copyright: None                                          #
@@ -56,6 +56,9 @@ class MechanismGUI:
         self.view_mode: str = "fit"
         self.scale_v: float = 0.5
         self.scale_a: float = 0.5
+        self.show_point_labels: bool = True
+        self.show_structure_labels: bool = True
+        self.stop_on_block: bool = True
 
         self._build_menu()
         self._build_layout()
@@ -99,13 +102,13 @@ class MechanismGUI:
         sim_menu.add_command(label="Pause", command=self._stop_loop)
         sim_menu.add_command(label="Reset", command=self._on_reset)
         sim_menu.add_separator()
-        sim_menu.add_command(label="Display Options...", command=self._on_display_options)
         sim_menu.add_command(label="Kinematic Graphs...", command=self._on_show_kinematics)
         menubar.add_cascade(label="Simulation", menu=sim_menu)
 
         mech_menu = tk.Menu(menubar, tearoff=0)
         mech_menu.add_command(label="Parameters...", command=self._on_edit_parameters)
-        menubar.add_cascade(label="Options", menu=mech_menu)
+        sim_menu.add_command(label="Display Options...", command=self._on_display_options)
+        menubar.add_cascade(label="Mechanism Options...", menu=mech_menu)
 
         self.root.config(menu=menubar)
 
@@ -231,7 +234,11 @@ class MechanismGUI:
         self.var_mobility.set(f"State: {mobility}")
         self.lbl_mobility.configure(foreground=color_map.get(mobility, "black"))
 
-        self.viewport.draw_editor(self.state)
+        self.viewport.draw_editor(
+            self.state,
+            show_point_labels=self.show_point_labels,
+            show_structure_labels=self.show_structure_labels,
+        )
 
     def _on_add_point(self, name: str, raw_x: str, raw_y: str) -> None:
         try:
@@ -553,7 +560,7 @@ class MechanismGUI:
             if dt <= 0 or frames <= 0:
                 raise ValueError("dt and frames must be positive.")
             mech = self.state.build_mechanism()
-            mech._stop_on_block = True
+            mech._stop_on_block = self.stop_on_block
             mech._init_history()
             mech.X = None
             mech._update_positions(mech.X0)
@@ -568,7 +575,7 @@ class MechanismGUI:
                 self.root.update_idletasks()
 
             mech._is_simulated = True
-            mech._simulate_params = (dt, frames, True)
+            mech._simulate_params = (dt, frames, self.stop_on_block)
             history = mech._history
         except Exception as exc:
             self.progress["value"] = 0
@@ -622,7 +629,11 @@ class MechanismGUI:
             self.current_frame = 0
             self._render_frame(0)
         else:
-            self.viewport.draw_editor(self.state)
+            self.viewport.draw_editor(
+                self.state,
+                show_point_labels=self.show_point_labels,
+                show_structure_labels=self.show_structure_labels,
+            )
 
     def _on_slider_move(self, raw_value: str) -> None:
         if self._suppress_slider or not self.is_simulated or self.total_frames == 0:
@@ -730,7 +741,29 @@ class MechanismGUI:
 
         _toggle_vec()
 
+        # --- General & Simulation options ---
+        opts_box = ttk.LabelFrame(container, text="Display & Simulation", padding=8)
+        opts_box.pack(fill=tk.X, pady=(0, 8))
+
+        var_show_pt_labels = tk.BooleanVar(value=self.show_point_labels)
+        var_show_st_labels = tk.BooleanVar(value=self.show_structure_labels)
+        var_stop_block = tk.BooleanVar(value=self.stop_on_block)
+
+        ttk.Checkbutton(
+            opts_box, text="Show point labels", variable=var_show_pt_labels
+        ).pack(anchor="w", pady=2)
+        ttk.Checkbutton(
+            opts_box, text="Show structure labels", variable=var_show_st_labels
+        ).pack(anchor="w", pady=2)
+        ttk.Checkbutton(
+            opts_box,
+            text="Stop simulation if mechanism locks (block)",
+            variable=var_stop_block,
+        ).pack(anchor="w", pady=2)
+
         def _apply() -> None:
+            new_stop_on_block = var_stop_block.get()
+            stop_changed = new_stop_on_block != self.stop_on_block
             try:
                 mode = var_view_mode.get()
                 self.view_mode = mode
@@ -759,14 +792,29 @@ class MechanismGUI:
                         raise ValueError("Vector scales must be non-negative.")
                     self.scale_v = sv
                     self.scale_a = sa
+
+                self.show_point_labels = var_show_pt_labels.get()
+                self.show_structure_labels = var_show_st_labels.get()
+                self.stop_on_block = new_stop_on_block
             except Exception as exc:
                 messagebox.showerror("Invalid Display Options", str(exc), parent=dialog)
                 return
 
-            if self.is_simulated and self.mechanism is not None:
+            if stop_changed:
+                self._invalidate_simulation()
+                self.viewport.draw_editor(
+                    self.state,
+                    show_point_labels=self.show_point_labels,
+                    show_structure_labels=self.show_structure_labels,
+                )
+            elif self.is_simulated and self.mechanism is not None:
                 self._render_frame(self.current_frame)
             else:
-                self.viewport.draw_editor(self.state)
+                self.viewport.draw_editor(
+                    self.state,
+                    show_point_labels=self.show_point_labels,
+                    show_structure_labels=self.show_structure_labels,
+                )
             dialog.destroy()
 
         btn_row = ttk.Frame(container)
@@ -789,6 +837,8 @@ class MechanismGUI:
         self.viewport.draw_frame(
             self.mechanism,
             frame_idx,
+            show_point_labels=self.show_point_labels,
+            show_structure_labels=self.show_structure_labels,
             show_vectors=self.playback_bar.var_show_vectors.get(),
             vectors_value=self.playback_bar.var_vectors_value.get(),
             vectors_scales_v=self.scale_v,
