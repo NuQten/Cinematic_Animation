@@ -6,7 +6,7 @@
 # File Created: Monday, 14 December 2026 06:25:50 PM       #
 # Author: Quentin CONANEC (quentin.conanec@gmail.com)      #
 # -------------------------------------------------------- #
-# Last Modified: Monday, 14 December 2026 07:57:45 PM      #
+# Last Modified: Monday, 14 December 2026 09:39:50 PM      #
 # Modified By: Quentin CONANEC (quentin.conanec@gmail.com) #
 # -------------------------------------------------------- #
 # Copyright: None                                          #
@@ -94,7 +94,7 @@ class MechanismGUI:
         file_menu.add_separator()
 
         examples_menu = tk.Menu(file_menu, tearoff=0)
-        examples_dir = Path(__file__).resolve().parents[2] / "data" / "mechanism"
+        examples_dir = Path(__file__).resolve().parents[1] / "data"
         example_files = sorted(examples_dir.glob("*.json")) if examples_dir.is_dir() else []
         if example_files:
             for path in example_files:
@@ -120,10 +120,10 @@ class MechanismGUI:
         sim_menu.add_command(label="Kinematic Graphs...", command=self._on_show_kinematics)
         menubar.add_cascade(label="Simulation", menu=sim_menu)
 
-        mech_menu = tk.Menu(menubar, tearoff=0)
-        mech_menu.add_command(label="Mechanism Options...", command=self._on_edit_parameters)
-        sim_menu.add_command(label="Display Options...", command=self._on_display_options)
-        menubar.add_cascade(label="Options", menu=mech_menu)
+        opt_menu = tk.Menu(menubar, tearoff=0)
+        opt_menu.add_command(label="Mechanism Options...", command=self._on_edit_parameters)
+        opt_menu.add_command(label="Display Options...", command=self._on_display_options)
+        menubar.add_cascade(label="Options", menu=opt_menu)
 
         self.root.config(menu=menubar)
 
