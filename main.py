@@ -6,7 +6,7 @@
 # File Created: Wednesday, 09 December 2026 10:36:11 PM    #
 # Author: Quentin CONANEC (quentin.conanec@gmail.com)      #
 # -------------------------------------------------------- #
-# Last Modified: Thursday, 10 December 2026 02:21:23 PM    #
+# Last Modified: Monday, 14 December 2026 08:08:02 PM      #
 # Modified By: Quentin CONANEC (quentin.conanec@gmail.com) #
 # -------------------------------------------------------- #
 # Copyright: None                                          #
@@ -321,13 +321,13 @@ def example_motors() -> None:
 
 if __name__ == "__main__":
 
-    # example_crank_slider(save=False)
-    # example_stephenson_iii(save=True, stop_on_block=True, interval=True)
-    # animate_from_json(PATH_STEPHEN_III, stop_on_block=True)
-    # example_show_kinematics_trajectory()
-    # example_export_csv()
-    # example_with_simulate()
-    # example_with_label_vector()
-    # example_show_one_frame()
-    # example_motors()
+    example_crank_slider(save=False)
+    example_stephenson_iii(save=False, stop_on_block=True, interval=True)
+    animate_from_json(PATH_STEPHEN_III, stop_on_block=True)
+    example_show_kinematics_trajectory()
+    example_export_csv()
+    example_with_simulate()
+    example_with_label_vector()
+    example_show_one_frame()
+    example_motors()
     

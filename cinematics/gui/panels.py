@@ -6,7 +6,7 @@
 # File Created: Monday, 14 December 2026 04:27:12 PM       #
 # Author: Quentin CONANEC (quentin.conanec@gmail.com)      #
 # -------------------------------------------------------- #
-# Last Modified: Monday, 14 December 2026 07:57:46 PM      #
+# Last Modified: Monday, 14 December 2026 08:19:41 PM      #
 # Modified By: Quentin CONANEC (quentin.conanec@gmail.com) #
 # -------------------------------------------------------- #
 # Copyright: None                                          #
@@ -16,9 +16,9 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
 import tkinter as tk
-import tkinter.ttk as ttk
+from collections.abc import Callable
+from tkinter import ttk
 
 from ..constants import Colors, JointName, MotorName
 from .state import EditorState

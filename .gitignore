@@ -1,3 +1,16 @@
+/* ======================================================== *
+ * File: .gitignore                                         *
+ * Project: Cinematic_Animation                             *
+ * Encoding: utf-8                                          *
+ * File Created: Monday, 14 December 2026 08:11:34 PM       *
+ * Author: Quentin CONANEC (quentin.conanec@gmail.com)      *
+ * -------------------------------------------------------- *
+ * Last Modified: Monday, 14 December 2026 08:24:48 PM      *
+ * Modified By: Quentin CONANEC (quentin.conanec@gmail.com) *
+ * -------------------------------------------------------- *
+ * Copyright: None                                          *
+ * ======================================================== */
+
 # Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[cod]
@@ -7,6 +20,7 @@ __pycache__/
 test/
 .pytest_cache/
 *.coverage
+.hypothesis/
 
 # Caches et environnements
 .venv/
@@ -21,6 +35,7 @@ env/
 *.png
 *.gif
 *.mp4
+data/export/
 
 # Bin
 bin/

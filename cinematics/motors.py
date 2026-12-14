@@ -6,7 +6,7 @@
 # File Created: Wednesday, 09 December 2026 10:23:38 PM    #
 # Author: Quentin CONANEC (quentin.conanec@gmail.com)      #
 # -------------------------------------------------------- #
-# Last Modified: Thursday, 10 December 2026 08:09:10 PM    #
+# Last Modified: Monday, 14 December 2026 08:23:28 PM      #
 # Modified By: Quentin CONANEC (quentin.conanec@gmail.com) #
 # -------------------------------------------------------- #
 # Copyright: None                                          #
@@ -22,8 +22,8 @@ from dataclasses import dataclass
 from math import atan2, cos, pi, sin
 from typing import Any, ClassVar
 
-from .geometry import Point2D, Segment2D
 from .constants import MotorName
+from .geometry import Point2D, Segment2D
 
 
 @dataclass(frozen=True)
@@ -39,6 +39,43 @@ class MotionLaw:
     pos: Callable[[float], float]
     vel: Callable[[float], float] | None = None
     acc: Callable[[float], float] | None = None
+    metadata: dict[str, Any] | None = None
+
+    def to_dict(self) -> dict[str, Any] | None:
+        """Return a JSON-serializable representation for built-in laws, or `None` for custom callables."""
+        return dict(self.metadata) if self.metadata is not None else None
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> MotionLaw:
+        """Reconstruct a built-in `MotionLaw` from its serialized dictionary.
+
+        Args:
+            data (dict[str, Any]): Serialized law dictionary produced by `to_dict()`.
+
+        Returns:
+            MotionLaw: Reconstructed motion law instance.
+
+        Raises:
+            ValueError: If `data["type"]` is not a supported built-in motion law.
+        """
+        law_type = data.get("type")
+        if law_type == "constant_speed":
+            return cls.constant_speed(q0=float(data["q0"]), velocity=float(data["velocity"]))
+        if law_type == "sinusoidal":
+            return cls.sinusoidal(
+                q0=float(data["q0"]),
+                amplitude=float(data["amplitude"]),
+                frequency=float(data["frequency"]),
+                phase=float(data.get("phase", 0.0)),
+            )
+        if law_type == "polynomial_5":
+            return cls.polynomial_5(
+                q0=float(data["q0"]),
+                q1=float(data["q1"]),
+                duration=float(data["duration"]),
+                t_start=float(data.get("t_start", 0.0)),
+            )
+        raise ValueError(f"Unsupported MotionLaw type: '{law_type}'.")
 
     def __call__(self, t: float) -> float:
         """Evaluate position `q(t)` at time `t` [s]."""
@@ -90,6 +127,11 @@ class MotionLaw:
             pos=lambda t: q0 + velocity * t,
             vel=lambda t: velocity,
             acc=lambda t: 0.0,
+            metadata={
+                "type": "constant_speed",
+                "q0": float(q0),
+                "velocity": float(velocity),
+            },
         )
 
     @classmethod
@@ -102,6 +144,13 @@ class MotionLaw:
             pos=lambda t: q0 + amplitude * sin(w * t + phase),
             vel=lambda t: amplitude * w * cos(w * t + phase),
             acc=lambda t: -amplitude * (w**2) * sin(w * t + phase),
+            metadata={
+                "type": "sinusoidal",
+                "q0": float(q0),
+                "amplitude": float(amplitude),
+                "frequency": float(frequency),
+                "phase": float(phase),
+            },
         )
 
     @classmethod
@@ -126,6 +175,13 @@ class MotionLaw:
             pos=lambda t: q0 + dq * s_and_derivs(t)[0],
             vel=lambda t: dq * s_and_derivs(t)[1],
             acc=lambda t: dq * s_and_derivs(t)[2],
+            metadata={
+                "type": "polynomial_5",
+                "q0": float(q0),
+                "q1": float(q1),
+                "duration": float(duration),
+                "t_start": float(t_start),
+            },
         )
 
 

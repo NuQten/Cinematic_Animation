@@ -17,6 +17,7 @@
 from __future__ import annotations
 
 import json
+import warnings
 from pathlib import Path
 from typing import Any
 
@@ -30,7 +31,7 @@ from .joints import (
     RevoluteJoint2D,
 )
 from .mechanism import Mechanism
-from .motors import LinearMotor2D, Motor, RotaryMotor2D
+from .motors import LinearMotor2D, MotionLaw, Motor, RotaryMotor2D
 
 
 def mechanism_to_dict(mechanism: Mechanism) -> dict[str, Any]:
@@ -150,29 +151,42 @@ def mechanism_to_dict(mechanism: Mechanism) -> dict[str, Any]:
     # 4. Motors metadata
     motors_data: list[dict[str, Any]] = []
     for motor in mechanism.motors:
+        law_data: dict[str, Any] | None = None
+        if motor.custom_law is not None:
+            law_data = motor.custom_law.to_dict()
+            if law_data is None:
+                warnings.warn(
+                    f"{motor.__class__.__name__} uses a non-serializable custom MotionLaw; "
+                    "omitting 'law' from serialized output.",
+                    UserWarning,
+                    stacklevel=2,
+                )
+
         if isinstance(motor, RotaryMotor2D):
-            motors_data.append(
-                {
-                    "type": motor.__class__.__name__,
-                    "segment": register_segment(motor.segment),
-                    "initial_angle": motor.target_angle,
-                    "angular_velocity": motor.velocity,
-                    "angle_min": motor.val_min,
-                    "angle_max": motor.val_max,
-                }
-            )
+            entry: dict[str, Any] = {
+                "type": motor.__class__.__name__,
+                "segment": register_segment(motor.segment),
+                "initial_angle": motor.target_angle,
+                "angular_velocity": motor.velocity,
+                "angle_min": motor.val_min,
+                "angle_max": motor.val_max,
+            }
+            if law_data is not None:
+                entry["law"] = law_data
+            motors_data.append(entry)
         elif isinstance(motor, LinearMotor2D):
-            motors_data.append(
-                {
-                    "type": motor.__class__.__name__,
-                    "point1": register_point(motor.point1),
-                    "point2": register_point(motor.point2),
-                    "initial_length": motor.target_length,
-                    "linear_velocity": motor.velocity,
-                    "min_length": motor.val_min,
-                    "max_length": motor.val_max,
-                }
-            )
+            entry = {
+                "type": motor.__class__.__name__,
+                "point1": register_point(motor.point1),
+                "point2": register_point(motor.point2),
+                "initial_length": motor.target_length,
+                "linear_velocity": motor.velocity,
+                "min_length": motor.val_min,
+                "max_length": motor.val_max,
+            }
+            if law_data is not None:
+                entry["law"] = law_data
+            motors_data.append(entry)
         else:
             raise TypeError(f"{motor.__class__.__name__} is not a supported motor")
 
@@ -295,6 +309,8 @@ def mechanism_from_dict(data: dict[str, Any]) -> Mechanism:
     raw_motors = data.get("motors", data.get("moteurs", []))
     for motor in raw_motors:
         m_type = motor["type"]
+        raw_law = motor.get("law")
+        law = MotionLaw.from_dict(raw_law) if raw_law is not None else None
         if m_type in ("LinearMotor2D", "MotorLinear2D"):
             motors.append(
                 LinearMotor2D(
@@ -304,6 +320,7 @@ def mechanism_from_dict(data: dict[str, Any]) -> Mechanism:
                     linear_velocity=motor.get("linear_velocity", motor.get("vitesse_lineaire")),
                     min_length=motor.get("min_length", motor.get("course_min")),
                     max_length=motor.get("max_length", motor.get("course_max")),
+                    law=law,
                 )
             )
         elif m_type in ("RotaryMotor2D", "MotorRotatif2D"):
@@ -314,6 +331,7 @@ def mechanism_from_dict(data: dict[str, Any]) -> Mechanism:
                     angular_velocity=motor.get("angular_velocity", motor.get("vitesse_angulaire")),
                     angle_min=motor["angle_min"],
                     angle_max=motor["angle_max"],
+                    law=law,
                 )
             )
         else:
