@@ -256,6 +256,19 @@ class EditorState:
 
 
     ### Mechanism constructors ###
+    def mobility_label(self) -> str:
+        """Return the mechanism mobility status (`ISOSTATIC`, `HYPERSTATIC`, `HYPOSTATIC`, `INCOMPLETE`, or `INVALID`)."""
+        if self.ground is None or not self.joints:
+            return "INCOMPLETE"
+        moving_st = [st for st in self.structures if st is not self.ground.structure]
+        if not moving_st:
+            return "INCOMPLETE"
+        try:
+            mech = self.build_mechanism()
+            return mech.state.value.upper()
+        except Exception:
+            return "INVALID"
+
     def build_mechanism(self) -> Mechanism:
         if self.ground is None:
             raise ValueError("Cannot build mechanism: ground is not set.")

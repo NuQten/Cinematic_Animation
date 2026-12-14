@@ -6,7 +6,7 @@
 # File Created: Monday, 14 December 2026 06:25:50 PM       #
 # Author: Quentin CONANEC (quentin.conanec@gmail.com)      #
 # -------------------------------------------------------- #
-# Last Modified: Monday, 14 December 2026 07:04:22 PM      #
+# Last Modified: Monday, 14 December 2026 07:08:49 PM      #
 # Modified By: Quentin CONANEC (quentin.conanec@gmail.com) #
 # -------------------------------------------------------- #
 # Copyright: None                                          #
@@ -71,7 +71,9 @@ class MechanismGUI:
         file_menu = tk.Menu(menubar, tearoff=0)
         file_menu.add_command(label="Open JSON...", accelerator="Ctrl+O", command=self._on_load_json)
         file_menu.add_command(label="Save JSON...", accelerator="Ctrl+S", command=self._on_save_json)
+        file_menu.add_separator()
         file_menu.add_command(label="Export CSV...", command=self._on_export_csv)
+        file_menu.add_separator()
 
         examples_menu = tk.Menu(file_menu, tearoff=0)
         examples_dir = Path(__file__).resolve().parents[2] / "data" / "mechanism"
@@ -113,6 +115,13 @@ class MechanismGUI:
 
         self.var_status = tk.StringVar(value="Ready")
         ttk.Label(status_bar, textvariable=self.var_status).pack(side=tk.LEFT)
+        self.var_mobility = tk.StringVar(value="State: INCOMPLETE")
+        self.lbl_mobility = ttk.Label(
+            status_bar,
+            textvariable=self.var_mobility,
+            font=("TkDefaultFont", 9, "bold"),
+        )
+        self.lbl_mobility.pack(side=tk.LEFT, padx=(16, 0))
         self.progress = ttk.Progressbar(
             status_bar, orient=tk.HORIZONTAL, mode="determinate", length=240
         )
@@ -210,6 +219,18 @@ class MechanismGUI:
         self.ground_panel.refresh(self.state)
         self.joints_panel.refresh(self.state)
         self.motors_panel.refresh(self.state)
+
+        mobility = self.state.mobility_label()
+        color_map = {
+            "ISOSTATIC": "forestgreen",
+            "HYPOSTATIC": "darkorange",
+            "HYPERSTATIC": "crimson",
+            "INVALID": "crimson",
+            "INCOMPLETE": "gray",
+        }
+        self.var_mobility.set(f"State: {mobility}")
+        self.lbl_mobility.configure(foreground=color_map.get(mobility, "black"))
+
         self.viewport.draw_editor(self.state)
 
     def _on_add_point(self, name: str, raw_x: str, raw_y: str) -> None:
