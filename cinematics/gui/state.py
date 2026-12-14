@@ -6,7 +6,7 @@
 # File Created: Thursday, 10 December 2026 11:36:59 AM     #
 # Author: Quentin CONANEC (quentin.conanec@gmail.com)      #
 # -------------------------------------------------------- #
-# Last Modified: Monday, 14 December 2026 04:23:34 PM      #
+# Last Modified: Monday, 14 December 2026 06:14:14 PM      #
 # Modified By: Quentin CONANEC (quentin.conanec@gmail.com) #
 # -------------------------------------------------------- #
 # Copyright: None                                          #
@@ -36,7 +36,12 @@ from ..motors import MOTOR, Motor
 
 class EditorState: 
 
-    def __init__(self, name: str = 'Mechanism', joint_radius: float = JOINT_RADIUS, tolerance: float = TOLERANCE, distance_unit: DISTANCE_UNIT_VALUE = DISTANCE_UNIT):
+    def __init__(
+            self, 
+            name: str = 'Mechanism', 
+            joint_radius: float = JOINT_RADIUS, 
+            tolerance: float = TOLERANCE, 
+            distance_unit: DISTANCE_UNIT_VALUE = DISTANCE_UNIT):
 
         self.name = name 
 
@@ -57,7 +62,7 @@ class EditorState:
         # Paremeters
         self.joints_radius: float = joint_radius
         self.tolerance: float = tolerance
-        self.distance_unit: DISTANCE_UNIT = distance_unit
+        self.distance_unit: DISTANCE_UNIT_VALUE = distance_unit
 
     ### Add / Del Mechanism structure ###
     def add_point(self, x:float, y:float, name: str | None = None) -> Point2D:
@@ -240,11 +245,14 @@ class EditorState:
         else:
             raise TypeError("'tolerance' must be int or float.")
 
-    def set_distance_unit(self, distance_unit: DISTANCE_UNIT_VALUE) -> None : 
-        if distance_unit in get_args(DISTANCE_UNIT_VALUE) : 
+    def set_distance_unit(self, distance_unit: DISTANCE_UNIT_VALUE) -> None:
+        if distance_unit in get_args(DISTANCE_UNIT_VALUE):
             self.distance_unit = distance_unit
-        else : 
-            raise ValueError("")
+        else:
+            valid = ", ".join(get_args(DISTANCE_UNIT_VALUE))
+            raise ValueError(
+                f"Invalid distance unit '{distance_unit}': expected one of ({valid})."
+            )
 
 
     ### Mechanism constructors ###
@@ -291,8 +299,36 @@ class EditorState:
 
         self.mecanism: Mechanism | None = None
 
-    def load_mechanism(self) -> Mechanism:
-        pass
+    def load_mechanism(self, mechanism: Mechanism) -> None:
+        """Populate the editor state from an existing `Mechanism` instance."""
+        self.clear_mechanism()
+        self.name = mechanism.name
+        self.joints_radius = mechanism.joint_radius
+        self.tolerance = mechanism.tolerance
+        self.distance_unit = mechanism.distance_unit
+
+        seen_points: set[Point2D] = set()
+        seen_segments: set[Segment2D] = set()
+
+        for st in (mechanism.ground.structure, *mechanism.structures):
+            if st not in self.structures:
+                self.structures.append(st)
+                self.structures_name.add(st.name)
+            for seg in st.segments:
+                if seg not in seen_segments:
+                    seen_segments.add(seg)
+                    self.segments.append(seg)
+                for pt in (seg.point1, seg.point2):
+                    if pt not in seen_points:
+                        seen_points.add(pt)
+                        self.points.append(pt)
+                        self.points_name.add(pt.name)
+                        self.initial_coords[pt] = (float(pt.x), float(pt.y))
+
+        self.ground = mechanism.ground
+        self.joints = list(mechanism.joints)
+        self.motors = list(mechanism.motors)
+        self.mecanism = mechanism
 
 
 

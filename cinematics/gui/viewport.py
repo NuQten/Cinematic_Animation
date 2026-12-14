@@ -6,19 +6,19 @@
 # File Created: Thursday, 10 December 2026 10:25:04 PM     #
 # Author: Quentin CONANEC (quentin.conanec@gmail.com)      #
 # -------------------------------------------------------- #
-# Last Modified: Monday, 14 December 2026 04:22:36 PM      #
+# Last Modified: Monday, 14 December 2026 06:58:34 PM      #
 # Modified By: Quentin CONANEC (quentin.conanec@gmail.com) #
 # -------------------------------------------------------- #
 # Copyright: None                                          #
 # ======================================================== #
 
 import tkinter as tk
-from tkinter import ttk
+from tkinter import messagebox, ttk
 
 from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg, NavigationToolbar2Tk
 from matplotlib.figure import Figure
 
-from ..constants import DISTANCE_UNIT_VALUE
+from ..constants import COMPONENT, DISTANCE_UNIT_VALUE, KINEMATICS_VALUE
 from ..mechanism import Mechanism
 from .state import EditorState
 
@@ -39,14 +39,46 @@ class MechanismViewport(ttk.Frame):
             pack_toolbar=False)
 
         self.toolbar.update()
-        self.toolbar.pack(side=tk.TOP, fill=tk.BOTH, expand= True)
+        self.toolbar.pack(side=tk.TOP, fill=tk.X)
+        self.canvas.get_tk_widget().pack(side=tk.TOP, fill=tk.BOTH, expand=True)
+
+        self.view_limits: tuple[float, float, float, float] | None = None
+
+    def set_view_limits(
+        self, limits: tuple[float, float, float, float] | None
+    ) -> None:
+        """Set fixed `(xmin, xmax, ymin, ymax)` axes limits, or `None` for auto."""
+        self.view_limits = limits
+
+    def fit_mechanism(self, mechanism: Mechanism) -> tuple[float, float, float, float]:
+        """Compute and apply bounding-box limits covering all simulated positions."""
+        xs: list[float] = [pt.x for pt in mechanism.points]
+        ys: list[float] = [pt.y for pt in mechanism.points]
+
+        pos_hist = mechanism._history.get("pos", {})
+        for coords in pos_hist.values():
+            for x, y in coords:
+                xs.append(float(x))
+                ys.append(float(y))
+
+        xmin, xmax = min(xs), max(xs)
+        ymin, ymax = min(ys), max(ys)
+        span = max(xmax - xmin, ymax - ymin, 1.0)
+        pad = 0.25 * span
+        limits = (xmin - pad, xmax + pad, ymin - pad, ymax + pad)
+        self.view_limits = limits
+        return limits
 
     def _configure_axes(self, title: str, distance_unit: DISTANCE_UNIT_VALUE) -> None:
-        self.ax.set_aspect("equal", adjustable="datalim")
+        self.ax.set_aspect("equal", adjustable="box")
         self.ax.grid(True, linestyle="--", alpha=0.4)
         self.ax.set_xlabel(f"X [{distance_unit}]")
         self.ax.set_ylabel(f"Y [{distance_unit}]")
         self.ax.set_title(title)
+        if self.view_limits is not None:
+            xmin, xmax, ymin, ymax = self.view_limits
+            self.ax.set_xlim(xmin, xmax)
+            self.ax.set_ylim(ymin, ymax)
 
 
     def draw_editor(self, state: EditorState) -> None: 
@@ -63,11 +95,165 @@ class MechanismViewport(ttk.Frame):
         self.canvas.draw_idle()
 
 
-    def draw_frame(self, mechanism: Mechanism, frame_idx: int) -> None:
-        
+    def draw_frame(
+        self,
+        mechanism: Mechanism,
+        frame_idx: int,
+        show_vectors: bool = False,
+        vectors_value: str = "all",
+        vectors_scales_v: float = 0.0,
+        vectors_scales_a: float = 0.0,
+    ) -> None:
+
         self.ax.clear()
-        mechanism.draw(self.ax, frame=frame_idx, show_labels=True, show_trajectories=True)
+        mechanism.draw(
+            self.ax,
+            frame=frame_idx,
+            show_labels=True,
+            show_trajectories=True,
+            show_vectors=show_vectors,
+            vectors_value=vectors_value,  # type: ignore[arg-type]
+            vectors_scales_v=vectors_scales_v,
+            vectors_scales_a=vectors_scales_a,
+        )
         self._configure_axes(mechanism.name, mechanism.distance_unit)
         self.canvas.draw_idle()
+
+
+class KinematicsPanel(ttk.Frame):
+    """Embeddable panel displaying position, velocity, and acceleration plots for a point."""
+
+    def __init__(self, master: tk.Misc, mechanism: Mechanism | None = None) -> None:
+        super().__init__(master)
+        self.mechanism: Mechanism | None = None
+        self._points_by_name: dict[str, object] = {}
+
+        ctrl = ttk.Frame(self, padding=(6, 4))
+        ctrl.pack(side=tk.TOP, fill=tk.X)
+
+        ttk.Label(ctrl, text="Point:").pack(side=tk.LEFT)
+        self.var_point = tk.StringVar()
+        self.cb_point = ttk.Combobox(
+            ctrl,
+            textvariable=self.var_point,
+            values=[],
+            state="readonly",
+            width=14,
+        )
+        self.cb_point.pack(side=tk.LEFT, padx=(4, 12))
+        self.cb_point.bind("<<ComboboxSelected>>", lambda _e: self._plot())
+
+        self._val_vars: dict[KINEMATICS_VALUE, tk.BooleanVar] = {
+            "p": tk.BooleanVar(value=True),
+            "v": tk.BooleanVar(value=True),
+            "a": tk.BooleanVar(value=True),
+        }
+        for key, label in (("p", "Position"), ("v", "Velocity"), ("a", "Acceleration")):
+            ttk.Checkbutton(
+                ctrl, text=label, variable=self._val_vars[key], command=self._plot
+            ).pack(side=tk.LEFT, padx=3)
+
+        ttk.Separator(ctrl, orient=tk.VERTICAL).pack(side=tk.LEFT, fill=tk.Y, padx=8)
+
+        self._comp_vars: dict[COMPONENT, tk.BooleanVar] = {
+            "x": tk.BooleanVar(value=False),
+            "y": tk.BooleanVar(value=False),
+            "norm": tk.BooleanVar(value=True),
+        }
+        for comp in ("x", "y", "norm"):
+            ttk.Checkbutton(
+                ctrl, text=comp, variable=self._comp_vars[comp], command=self._plot
+            ).pack(side=tk.LEFT, padx=3)
+
+        self.figure = Figure(figsize=(7, 3.5), dpi=100)
+        self.canvas = FigureCanvasTkAgg(self.figure, master=self)
+        self.toolbar = NavigationToolbar2Tk(self.canvas, self, pack_toolbar=False)
+        self.toolbar.update()
+        self.toolbar.pack(side=tk.TOP, fill=tk.X)
+        self.canvas.get_tk_widget().pack(side=tk.TOP, fill=tk.BOTH, expand=True)
+
+        if mechanism is not None:
+            self.set_mechanism(mechanism)
+        else:
+            self.clear()
+
+    def set_mechanism(self, mechanism: Mechanism) -> None:
+        """Bind a simulated `Mechanism` and refresh available points and plots."""
+        self.mechanism = mechanism
+        points = list(mechanism.moving_points) or list(mechanism.points)
+        self._points_by_name = {pt.name: pt for pt in points}
+        point_names = list(self._points_by_name.keys())
+        self.cb_point["values"] = point_names
+        if point_names:
+            if self.var_point.get() not in self._points_by_name:
+                self.var_point.set(point_names[0])
+            self._plot()
+        else:
+            self.var_point.set("")
+            self.clear()
+
+    def clear(self) -> None:
+        """Reset the panel when no simulation results are available."""
+        self.mechanism = None
+        self._points_by_name.clear()
+        self.cb_point["values"] = []
+        self.var_point.set("")
+        self.figure.clear()
+        ax = self.figure.add_subplot(111)
+        ax.text(
+            0.5,
+            0.5,
+            "Run Simulate to display kinematic graphs",
+            ha="center",
+            va="center",
+            transform=ax.transAxes,
+            color="gray",
+        )
+        ax.set_axis_off()
+        self.canvas.draw_idle()
+
+    def _plot(self) -> None:
+        pt_name = self.var_point.get()
+        if self.mechanism is None or pt_name not in self._points_by_name:
+            return
+
+        values: list[KINEMATICS_VALUE] = [
+            k for k, var in self._val_vars.items() if var.get()
+        ]
+        components: list[COMPONENT] = [
+            c for c, var in self._comp_vars.items() if var.get()
+        ]
+        if not values or not components:
+            return
+
+        self.figure.clear()
+        axes = [
+            self.figure.add_subplot(len(values), 1, i + 1)
+            for i in range(len(values))
+        ]
+        try:
+            self.mechanism.show_kinematics(
+                self._points_by_name[pt_name],  # type: ignore[arg-type]
+                axes=axes,
+                value=values,
+                component=components,
+            )
+            self.figure.tight_layout(rect=(0, 0, 1, 0.94))
+        except Exception as exc:
+            messagebox.showerror("Plot Error", str(exc), parent=self)
+            return
+
+        self.canvas.draw_idle()
+
+
+class KinematicsWindow(tk.Toplevel):
+    """Popup window wrapping `KinematicsPanel` for detached inspection."""
+
+    def __init__(self, master: tk.Misc, mechanism: Mechanism) -> None:
+        super().__init__(master)
+        self.title(f"Kinematic Graphs - {mechanism.name}")
+        self.geometry("860x680")
+        self.panel = KinematicsPanel(self, mechanism=mechanism)
+        self.panel.pack(fill=tk.BOTH, expand=True)
 
 
