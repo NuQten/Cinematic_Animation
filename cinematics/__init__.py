@@ -38,7 +38,7 @@ from .joints import (
     RevoluteJoint2D,
 )
 from .mechanism import Mechanism
-from .motors import LinearMotor2D, Motor, RotaryMotor2D
+from .motors import LinearMotor2D, MotionLaw, Motor, RotaryMotor2D
 
 __all__ = [
     "TOLERANCE",
@@ -50,6 +50,7 @@ __all__ = [
     "Line2D",
     "LinearMotor2D",
     "Mechanism",
+    "MotionLaw",
     "Motor",
     "PinSlotJoint2D",
     "Point2D",
@@ -60,5 +61,5 @@ __all__ = [
     "Structure2D",
     "SystemStatus",
     "cross_2d",
-    "to_structure2d"
+    "to_structure2d",
 ]

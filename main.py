@@ -6,7 +6,7 @@
 # File Created: Wednesday, 09 December 2026 10:36:11 PM    #
 # Author: Quentin CONANEC (quentin.conanec@gmail.com)      #
 # -------------------------------------------------------- #
-# Last Modified: Monday, 14 December 2026 08:08:02 PM      #
+# Last Modified: Monday, 14 December 2026 10:11:57 PM      #
 # Modified By: Quentin CONANEC (quentin.conanec@gmail.com) #
 # -------------------------------------------------------- #
 # Copyright: None                                          #
@@ -20,17 +20,6 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import numpy as np
 
-FILE = Path(__file__).absolute()
-DIR = FILE.parent
-PATH_DATA = DIR / "data"
-PATH_MECHANISM = PATH_DATA / "mechanism"
-PATH_CSV_EXPORT = PATH_DATA / "export"
-
-
-PATH_STEPHEN_III = PATH_MECHANISM / "stephenIII.json"
-PATH_BIELLE_MANIVELLE = PATH_MECHANISM / "bielle_manivelle.json"
-PATH_LEVAGE_VERIN = PATH_MECHANISM / "levage_verin.json"
-
 from cinematics.constants import Colors
 from cinematics.geometry import Ground2D, Point2D, Segment2D, Structure2D
 from cinematics.joints import (
@@ -39,6 +28,16 @@ from cinematics.joints import (
 )
 from cinematics.mechanism import Mechanism
 from cinematics.motors import MotionLaw, RotaryMotor2D
+
+FILE = Path(__file__).absolute()
+DIR = FILE.parent
+PATH_DATA = DIR / "data"
+PATH_MECHANISM = PATH_DATA / "mechanism"
+PATH_CSV_EXPORT = PATH_DATA / "export"
+
+PATH_STEPHEN_III = DIR / "cinematics" / "data" / "stephenIII.json"
+PATH_CRANK_SLIDER = DIR / "cinematics" / "data" / "crank_slider.json"
+
 
 
 def example_crank_slider(save: bool = False) -> None:
@@ -51,12 +50,14 @@ def example_crank_slider(save: bool = False) -> None:
     R = Point2D(8.0, 0.0, name="R2")
 
     # 2. Create rigid bodies (Structures)
-    ground_rail = Structure2D(Segment2D(O, R, color="black"), name="Ground", color="black")
+    ground_rail = Structure2D(
+        Segment2D(O, R, color=Colors.BLACK), name="Ground", color=Colors.BLACK
+    )
     crank = Structure2D(
-        Segment2D(O, A, color="royalblue"), name="Crank", color="royalblue"
+        Segment2D(O, A, color=Colors.ROYALBLUE), name="Crank", color=Colors.ROYALBLUE
     )
     connecting_rod = Structure2D(
-        Segment2D(A, B, color="crimson"), name="ConnectingRod", color="crimson"
+        Segment2D(A, B, color=Colors.CRIMSON), name="ConnectingRod", color=Colors.CRIMSON
     )
 
     # 3. Define ground anchor
@@ -72,7 +73,7 @@ def example_crank_slider(save: bool = False) -> None:
     ]
 
     # 5. Define motors
-    motors = [RotaryMotor2D(crank.segments[0], pi / 2)]
+    motors = [RotaryMotor2D(crank.segments[0], angular_velocity=pi / 2)]
 
     # 6. Build and animate mechanism
     mechanism = Mechanism(
@@ -85,7 +86,7 @@ def example_crank_slider(save: bool = False) -> None:
     )
 
     if save:
-        path = PATH_DATA / f"{mechanism.name}.json"
+        path = PATH_MECHANISM / f"{mechanism.name}.json"
         mechanism.to_json(path)
 
     _, ax = plt.subplots(figsize=(7, 7))
@@ -157,7 +158,7 @@ def example_stephenson_iii(
     )
 
     if save:
-        path = PATH_DATA / f"{mechanism.name}.json"
+        path = PATH_MECHANISM / f"{mechanism.name}.json"
         mechanism.to_json(path)
 
     _, ax = plt.subplots(figsize=(7, 7))
@@ -282,7 +283,7 @@ def example_show_one_frame() -> None:
 
 def example_motors() -> None:
 
-    mechanism = Mechanism.from_json(PATH_BIELLE_MANIVELLE)
+    mechanism = Mechanism.from_json(PATH_CRANK_SLIDER)
     crank = mechanism.structures_by_name["Manivelle"].segments[0]
 
     # 1. Built-in sinusoidal law (+/-45 deg oscillation around 0 at 0.5 Hz)
@@ -321,13 +322,14 @@ def example_motors() -> None:
 
 if __name__ == "__main__":
 
-    example_crank_slider(save=False)
-    example_stephenson_iii(save=False, stop_on_block=True, interval=True)
-    animate_from_json(PATH_STEPHEN_III, stop_on_block=True)
-    example_show_kinematics_trajectory()
-    example_export_csv()
-    example_with_simulate()
-    example_with_label_vector()
-    example_show_one_frame()
+    # example_crank_slider(save=False)
+    # example_stephenson_iii(save=False, stop_on_block=True, interval=True)
+    # animate_from_json(PATH_STEPHEN_III, stop_on_block=True)
+    # animate_from_json(PATH_CRANK_SLIDER, stop_on_block=True)
+    # example_show_kinematics_trajectory()
+    # example_export_csv()
+    # example_with_simulate()
+    # example_with_label_vector()
+    # example_show_one_frame()
     example_motors()
     

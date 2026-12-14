@@ -1,0 +1,41 @@
+# ======================================================== #
+# File: pyproject.toml                                     #
+# Project: Cinematic_Animation                             #
+# Encoding: utf-8                                          #
+# File Created: Monday, 14 December 2026 09:58:00 PM       #
+# Author: Quentin CONANEC (quentin.conanec@gmail.com)      #
+# -------------------------------------------------------- #
+# Last Modified: Monday, 14 December 2026 09:58:00 PM      #
+# Modified By: Quentin CONANEC (quentin.conanec@gmail.com) #
+# -------------------------------------------------------- #
+# Copyright: None                                          #
+# ======================================================== #
+
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cinematics"
+version = "0.1.0"
+description = "2D planar multibody kinematics solver, simulator, and interactive Tkinter GUI."
+readme = "README.md"
+requires-python = ">=3.11"
+authors = [
+    { name = "Quentin Conanec", email = "quentin.conanec@gmail.com" },
+]
+dependencies = [
+    "matplotlib>=3.9",
+    "numpy>=2.0",
+    "scipy>=1.14",
+    "tqdm>=4.66",
+]
+
+[project.scripts]
+cinematics-gui = "cinematics.gui:launch_gui"
+
+[tool.setuptools.packages.find]
+include = ["cinematics*"]
+
+[tool.setuptools.package-data]
+cinematics = ["data/*.json"]
