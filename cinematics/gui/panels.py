@@ -6,11 +6,13 @@
 # File Created: Monday, 14 December 2026 04:27:12 PM       #
 # Author: Quentin CONANEC (quentin.conanec@gmail.com)      #
 # -------------------------------------------------------- #
-# Last Modified: Monday, 14 December 2026 06:54:30 PM      #
+# Last Modified: Monday, 14 December 2026 07:57:46 PM      #
 # Modified By: Quentin CONANEC (quentin.conanec@gmail.com) #
 # -------------------------------------------------------- #
 # Copyright: None                                          #
 # ======================================================== #
+
+"""Reusable Tkinter sidebar and playback panels for the Cinematics GUI."""
 
 from __future__ import annotations
 
@@ -34,7 +36,13 @@ PALETTE_COLORS: list[str] = [
 ]
 
 
-class PlaybackBar(ttk.LabelFrame): 
+class PlaybackBar(ttk.LabelFrame):
+    """Top control bar for simulation parameters, playback, vector toggles, and scrubbing.
+
+    Exposes Tkinter reactive variables (`var_dt`, `var_frames`, `var_show_vectors`,
+    `var_vectors_value`) that the main controller reads when launching or rendering
+    a simulation, while delegating every user action via injected callbacks.
+    """
 
     def __init__(
         self,
@@ -67,7 +75,6 @@ class PlaybackBar(ttk.LabelFrame):
         ttk.Label(top_row, text="Frames:").pack(side=tk.LEFT)
         ttk.Entry(top_row, textvariable=self.var_frames, width=6).pack(side=tk.LEFT, padx=(4, 10))
 
-        # On passe les fonctions sans parenthèses à command=
         ttk.Button(top_row, text="Simulate", command=on_simulate).pack(side=tk.LEFT, padx=2)
         ttk.Button(top_row, text="Play", command=on_play).pack(side=tk.LEFT, padx=2)
         ttk.Button(top_row, text="Pause", command=on_pause).pack(side=tk.LEFT, padx=2)
@@ -96,7 +103,7 @@ class PlaybackBar(ttk.LabelFrame):
                 side=tk.LEFT, padx=(6, 0)
             )
 
-        # 4. Ligne du bas : curseur + affichage "frame / total"
+        # Bottom row: timeline scrubber and frame counter
         slider_row = ttk.Frame(self)
         slider_row.pack(fill=tk.X)
 
@@ -105,19 +112,19 @@ class PlaybackBar(ttk.LabelFrame):
             from_=0,
             to=0,
             orient=tk.HORIZONTAL,
-            command=self._on_slider_move,  # Tkinter passe la valeur en str automatiquement
+            command=self._on_slider_move,
         )
         self.slider.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 8))
         ttk.Label(slider_row, textvariable=self.var_frame_label, width=12).pack(side=tk.RIGHT)
 
     def set_frame_range(self, total_frames: int) -> None:
-        """Met à jour les bornes du curseur après une simulation."""
+        """Update slider bounds after a simulation completes."""
         max_idx = max(total_frames - 1, 0)
         self.slider.configure(from_=0, to=max_idx)
         self.set_current_frame(0, total_frames)
 
     def set_current_frame(self, frame_idx: int, total_frames: int) -> None:
-        """Met à jour la position du curseur et le texte 'frame / max'."""
+        """Update slider position and the `frame / max` counter label."""
         self.var_frame_label.set(f"{frame_idx} / {max(total_frames - 1, 0)}")
         self.slider.set(frame_idx)
 
@@ -312,6 +319,7 @@ class StructuresPanel(ttk.Frame):
         ttk.Label(form, text="Segments (multi-select):").grid(
             row=2, column=0, columnspan=2, sticky="w", pady=(6, 2)
         )
+        # Keep selection across widgets so selecting a color/name does not clear the listbox
         self.seg_listbox = tk.Listbox(
             form, selectmode=tk.EXTENDED, height=5, exportselection=False
         )
@@ -520,6 +528,11 @@ class JointsPanel(ttk.Frame):
         self._update_field_states()
 
     def _update_field_states(self) -> None:
+        """Show only the form fields relevant to the selected joint type.
+
+        Uses `grid_remove()` / `grid()` instead of disabling widgets so hidden rows
+        collapse cleanly while retaining their original grid placement options.
+        """
         is_slide = self.var_type.get() in {
             JointName.PRISMATIC.value,
             JointName.PIN_SLOT.value,
@@ -573,12 +586,21 @@ class JointsPanel(ttk.Frame):
                 self.cb_st1.current(0)
             if self.cb_st2.current() < 0:
                 self.cb_st2.current(min(1, len(st_names) - 1))
-        if pt_names and self.cb_pt1.current() < 0:
-            self.cb_pt1.current(0)
+        else:
+            self.var_st1.set("")
+            self.var_st2.set("")
+        if pt_names:
+            if self.cb_pt1.current() < 0:
+                self.cb_pt1.current(0)
+        else:
+            self.var_pt1.set("")
         if self.cb_pt2.current() < 0:
             self.cb_pt2.current(0)
-        if seg_names and self.cb_seg.current() < 0:
-            self.cb_seg.current(0)
+        if seg_names:
+            if self.cb_seg.current() < 0:
+                self.cb_seg.current(0)
+        else:
+            self.var_seg.set("")
 
         self.listbox.delete(0, tk.END)
         for jt in state.joints:
@@ -659,6 +681,11 @@ class MotorsPanel(ttk.Frame):
         self._update_field_states()
 
     def _update_field_states(self) -> None:
+        """Show only the form fields relevant to the selected motor type.
+
+        Uses `grid_remove()` / `grid()` so unused rows collapse cleanly while
+        retaining their original grid placement options.
+        """
         is_rotary = self.var_type.get() == MotorName.ROTARY.value
         if is_rotary:
             self.lbl_velocity.configure(text="Angular Velocity [rad/s]:")
@@ -700,13 +727,19 @@ class MotorsPanel(ttk.Frame):
         self.cb_p1["values"] = pt_names
         self.cb_p2["values"] = pt_names
 
-        if seg_names and self.cb_seg.current() < 0:
-            self.cb_seg.current(0)
+        if seg_names:
+            if self.cb_seg.current() < 0:
+                self.cb_seg.current(0)
+        else:
+            self.var_seg.set("")
         if pt_names:
             if self.cb_p1.current() < 0:
                 self.cb_p1.current(0)
             if self.cb_p2.current() < 0:
                 self.cb_p2.current(min(1, len(pt_names) - 1))
+        else:
+            self.var_p1.set("")
+            self.var_p2.set("")
 
         self.listbox.delete(0, tk.END)
         for mt in state.motors:

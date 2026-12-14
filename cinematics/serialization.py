@@ -186,6 +186,7 @@ def mechanism_to_dict(mechanism: Mechanism) -> dict[str, Any]:
         "motors": motors_data,
         "joint_radius": mechanism.joint_radius,
         "tolerance": mechanism.tolerance,
+        "distance_unit": mechanism.distance_unit,
     }
 
 
@@ -326,6 +327,7 @@ def mechanism_from_dict(data: dict[str, Any]) -> Mechanism:
         name=data["name"],
         joint_radius=data.get("joint_radius", data.get("rayon_liaison")),
         tolerance=data["tolerance"],
+        distance_unit=data.get("distance_unit"),
     )
 
     return mechanism

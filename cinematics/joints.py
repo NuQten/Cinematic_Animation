@@ -6,7 +6,7 @@
 # File Created: Wednesday, 09 December 2026 10:17:23 PM    #
 # Author: Quentin CONANEC (quentin.conanec@gmail.com)      #
 # -------------------------------------------------------- #
-# Last Modified: Thursday, 10 December 2026 08:06:13 PM    #
+# Last Modified: Monday, 14 December 2026 07:34:11 PM      #
 # Modified By: Quentin CONANEC (quentin.conanec@gmail.com) #
 # -------------------------------------------------------- #
 # Copyright: None                                          #
@@ -790,7 +790,9 @@ class FixedJoint2D(Joint):
         ax.add_patch(square)
         return ax
 
-    def get_state(self) -> dict[str, np.ndarray]:
+    def get_state(
+        self, kin: dict[int, tuple[np.ndarray, np.ndarray]] | None = None
+    ) -> dict[str, np.ndarray]:
         return {"center": self.center.array.copy()}
 
 

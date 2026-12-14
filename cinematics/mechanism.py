@@ -6,7 +6,7 @@
 # File Created: Wednesday, 09 December 2026 10:00:21 PM    #
 # Author: Quentin CONANEC (quentin.conanec@gmail.com)      #
 # -------------------------------------------------------- #
-# Last Modified: Monday, 14 December 2026 04:15:53 PM      #
+# Last Modified: Monday, 14 December 2026 07:34:15 PM      #
 # Modified By: Quentin CONANEC (quentin.conanec@gmail.com) #
 # -------------------------------------------------------- #
 # Copyright: None                                          #
@@ -96,20 +96,23 @@ class Mechanism:
         self.tolerance = tolerance or TOLERANCE
         self.distance_unit = distance_unit or DISTANCE_UNIT
 
-        # Collect all points in the mechanism
-        self.points: set[Point2D] = set()
-        self.points.update(self.ground.structure.points)
+        # Collect all points by object identity so distinct coincident points are preserved
+        points_by_id: dict[int, Point2D] = {}
+        for pt in self.ground.structure.points:
+            points_by_id.setdefault(id(pt), pt)
         for structure in self.structures:
-            self.points.update(structure.points)
-        self.points: list[Point2D] = list(self.points)
+            for pt in structure.points:
+                points_by_id.setdefault(id(pt), pt)
+        self.points: list[Point2D] = list(points_by_id.values())
         self.point_from_name: dict[str, Point2D] = {pt.name: pt for pt in self.points}
 
-        # Identify fixed ground points
+        # Identify fixed ground points by identity
+        fixed_ids: set[int] = {id(pt) for pt in self.ground.structure.points}
         self.fixed_points: set[Point2D] = set(self.ground.structure.points)
 
-        # Identify moving points
+        # Identify moving points by identity
         self.moving_points: list[Point2D] = [
-            point for point in self.points if point not in self.fixed_points
+            point for point in self.points if id(point) not in fixed_ids
         ]
 
         # Initial state vector X0 = [xA, yA, xB, yB, ...] and motor initial states
@@ -216,8 +219,8 @@ class Mechanism:
             v_p = self.get_velocity(p)
             a_p = self.get_acceleration(p)
             self._history["p"][p_id].append(p.array.copy())
-            self._history["v"][p_id].append(self.get_velocity(p))
-            self._history["a"][p_id].append(self.get_acceleration(p))
+            self._history["v"][p_id].append(v_p)
+            self._history["a"][p_id].append(a_p)
             kin_map[p_id] = (v_p, a_p)
 
         for j in self.joints:

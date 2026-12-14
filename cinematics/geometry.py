@@ -6,7 +6,7 @@
 # File Created: Wednesday, 09 December 2026 10:17:56 PM    #
 # Author: Quentin CONANEC (quentin.conanec@gmail.com)      #
 # -------------------------------------------------------- #
-# Last Modified: Wednesday, 09 December 2026 10:17:56 PM   #
+# Last Modified: Monday, 14 December 2026 07:34:09 PM      #
 # Modified By: Quentin CONANEC (quentin.conanec@gmail.com) #
 # -------------------------------------------------------- #
 # Copyright: None                                          #
@@ -297,15 +297,18 @@ class Segment2D(Line2D):
         if len(args) == 1 and isinstance(args[0], Point2D):
             point2 = args[0]
         # 2 Arguments : (point, angle, length)
-        elif len(args) == 2 and isinstance(args[0], float):
-            angle = args[0]
+        elif len(args) == 2 and isinstance(args[0], (int, float)) and not isinstance(args[0], bool):
+            angle = float(args[0])
             length = args[1]
             u = np.array([cos(angle), sin(angle)])
             point2 = Point2D(point1.array + u * length)
         # 2 Arguments : (point, direction_vector, length)
         elif len(args) == 2 and isinstance(args[0], (np.ndarray, list)):
-            u = np.array(args[0])
-            u = u / (u[0] ** 2 + u[1] ** 2) ** 0.5
+            u = np.asarray(args[0], dtype=float)
+            norm = float(np.linalg.norm(u))
+            if norm < TOLERANCE:
+                raise ValueError("Direction vector must be non-zero")
+            u = u / norm
             length = args[1]
             point2 = Point2D(point1.array + u * length)
         else:

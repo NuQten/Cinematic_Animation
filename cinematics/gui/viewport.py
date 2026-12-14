@@ -6,11 +6,13 @@
 # File Created: Thursday, 10 December 2026 10:25:04 PM     #
 # Author: Quentin CONANEC (quentin.conanec@gmail.com)      #
 # -------------------------------------------------------- #
-# Last Modified: Monday, 14 December 2026 07:19:35 PM      #
+# Last Modified: Monday, 14 December 2026 07:57:53 PM      #
 # Modified By: Quentin CONANEC (quentin.conanec@gmail.com) #
 # -------------------------------------------------------- #
 # Copyright: None                                          #
 # ======================================================== #
+
+"""Embedded Matplotlib 2D viewport and kinematic plotting panels for Tkinter."""
 
 import tkinter as tk
 from tkinter import messagebox, ttk
@@ -24,19 +26,39 @@ from .state import EditorState
 
 
 class MechanismViewport(ttk.Frame):
+    """Tkinter frame hosting a Matplotlib canvas for mechanism editing and animation.
+
+    Embeds a `FigureCanvasTkAgg` widget together with Matplotlib's interactive
+    `NavigationToolbar2Tk` (pan/zoom/save). Supports both static editor previews
+    and frame-by-frame playback of solved `Mechanism` histories.
+
+    Attributes:
+        figure (Figure): Underlying Matplotlib figure.
+        ax (Axes): Primary 2D axes used for mechanism rendering.
+        canvas (FigureCanvasTkAgg): Tk-Matplotlib bridge canvas.
+        toolbar (NavigationToolbar2Tk): Interactive navigation toolbar.
+        view_limits (tuple[float, float, float, float] | None): Optional fixed
+            `(xmin, xmax, ymin, ymax)` axes bounds; `None` enables auto-scaling.
+    """
 
     def __init__(self, master: tk.Misc):
+        """Initialize the viewport frame, Matplotlib figure, canvas, and toolbar.
+
+        Args:
+            master (tk.Misc): Parent Tkinter container widget.
+        """
         super().__init__(master)
 
-        # Figure matplotlib
+        # Create an isolated Figure (avoiding pyplot global state management)
         self.figure = Figure(figsize=(7, 6), dpi=100)
         self.ax = self.figure.add_subplot(111)
 
         self.canvas = FigureCanvasTkAgg(self.figure, master=self)
         self.toolbar = NavigationToolbar2Tk(
-            self.canvas, 
-            self, 
-            pack_toolbar=False)
+            self.canvas,
+            self,
+            pack_toolbar=False,
+        )
 
         self.toolbar.update()
         self.toolbar.pack(side=tk.TOP, fill=tk.X)
@@ -47,15 +69,31 @@ class MechanismViewport(ttk.Frame):
     def set_view_limits(
         self, limits: tuple[float, float, float, float] | None
     ) -> None:
-        """Set fixed `(xmin, xmax, ymin, ymax)` axes limits, or `None` for auto."""
+        """Set fixed `(xmin, xmax, ymin, ymax)` axes limits, or `None` for auto-scaling.
+
+        Args:
+            limits (tuple[float, float, float, float] | None): Explicit axis bounds
+                in the mechanism's current distance unit, or `None` to autoscale.
+        """
         self.view_limits = limits
 
     def fit_mechanism(self, mechanism: Mechanism) -> tuple[float, float, float, float]:
-        """Compute and apply bounding-box limits covering all simulated positions."""
+        """Compute and apply bounding-box limits covering all simulated positions.
+
+        Aggregates all current point positions and recorded trajectory samples from
+        `mechanism._history["p"]`, then adds a 25% span margin so the mechanism
+        and its trajectories remain framed without camera jitter during playback.
+
+        Args:
+            mechanism (Mechanism): Solved or simulated mechanism instance.
+
+        Returns:
+            tuple[float, float, float, float]: Computed `(xmin, xmax, ymin, ymax)` bounds.
+        """
         xs: list[float] = [pt.x for pt in mechanism.points]
         ys: list[float] = [pt.y for pt in mechanism.points]
 
-        pos_hist = mechanism._history.get("pos", {})
+        pos_hist = mechanism._history.get("p", {})
         for coords in pos_hist.values():
             for x, y in coords:
                 xs.append(float(x))
@@ -70,6 +108,7 @@ class MechanismViewport(ttk.Frame):
         return limits
 
     def _configure_axes(self, title: str, distance_unit: DISTANCE_UNIT_VALUE) -> None:
+        """Apply orthonormal 1:1 aspect ratio, grid, unit labels, and optional fixed bounds."""
         self.ax.set_aspect("equal", adjustable="box")
         self.ax.grid(True, linestyle="--", alpha=0.4)
         self.ax.set_xlabel(f"X [{distance_unit}]")
@@ -80,13 +119,23 @@ class MechanismViewport(ttk.Frame):
             self.ax.set_xlim(xmin, xmax)
             self.ax.set_ylim(ymin, ymax)
 
-
     def draw_editor(
         self,
         state: EditorState,
         show_point_labels: bool = True,
         show_structure_labels: bool = True,
     ) -> None:
+        """Render the current `EditorState` geometry prior to simulation.
+
+        Draws segments, structures, ground hatching, joints, and points in layered
+        z-order so unfinished mechanisms remain visually inspectable while editing.
+
+        Args:
+            state (EditorState): Current editor state snapshot.
+            show_point_labels (bool, optional): Display point name annotations. Defaults to True.
+            show_structure_labels (bool, optional): Display centroid badges for structures.
+                Defaults to True.
+        """
         self.ax.clear()
         for sg in state.segments:
             sg.draw(self.ax, color=sg.color)
@@ -141,6 +190,21 @@ class MechanismViewport(ttk.Frame):
         vectors_scales_v: float = 0.0,
         vectors_scales_a: float = 0.0,
     ) -> None:
+        """Render a solved `Mechanism` at simulation frame `frame_idx`.
+
+        Delegates geometry, trajectory, label, and vector rendering to
+        `Mechanism.draw()`, then enforces the viewport's configured bounds.
+
+        Args:
+            mechanism (Mechanism): Simulated mechanism instance.
+            frame_idx (int): Zero-based frame index into `mechanism._history`.
+            show_point_labels (bool, optional): Display moving point labels. Defaults to True.
+            show_structure_labels (bool, optional): Display structure labels. Defaults to True.
+            show_vectors (bool, optional): Overlay velocity/acceleration arrows. Defaults to False.
+            vectors_value (str, optional): Vector quantity (`"all"`, `"v"`, or `"a"`).
+            vectors_scales_v (float, optional): Velocity arrow scale (`0.0` = auto).
+            vectors_scales_a (float, optional): Acceleration arrow scale (`0.0` = auto).
+        """
         labels_arg: list[object] | bool
         if show_point_labels and show_structure_labels:
             labels_arg = True
@@ -225,7 +289,14 @@ class KinematicsPanel(ttk.Frame):
             self.clear()
 
     def set_mechanism(self, mechanism: Mechanism) -> None:
-        """Bind a simulated `Mechanism` and refresh available points and plots."""
+        """Bind a simulated `Mechanism` and refresh available points and plots.
+
+        Prefers `mechanism.moving_points` for the selector so fixed ground points
+        (with identically zero velocity and acceleration) do not clutter the list.
+
+        Args:
+            mechanism (Mechanism): Simulated mechanism containing history data.
+        """
         self.mechanism = mechanism
         points = list(mechanism.moving_points) or list(mechanism.points)
         self._points_by_name = {pt.name: pt for pt in points}
@@ -260,6 +331,7 @@ class KinematicsPanel(ttk.Frame):
         self.canvas.draw_idle()
 
     def _plot(self) -> None:
+        """Rebuild subplots and render selected kinematic quantities and components."""
         pt_name = self.var_point.get()
         if self.mechanism is None or pt_name not in self._points_by_name:
             return

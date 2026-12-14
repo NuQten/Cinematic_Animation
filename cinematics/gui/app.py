@@ -6,7 +6,7 @@
 # File Created: Monday, 14 December 2026 06:25:50 PM       #
 # Author: Quentin CONANEC (quentin.conanec@gmail.com)      #
 # -------------------------------------------------------- #
-# Last Modified: Monday, 14 December 2026 07:24:30 PM      #
+# Last Modified: Monday, 14 December 2026 07:57:45 PM      #
 # Modified By: Quentin CONANEC (quentin.conanec@gmail.com) #
 # -------------------------------------------------------- #
 # Copyright: None                                          #
@@ -37,7 +37,17 @@ from .viewport import KinematicsPanel, KinematicsWindow, MechanismViewport
 
 
 class MechanismGUI:
-    """Interactive desktop GUI for building, loading, and animating 2D mechanisms."""
+    """Interactive desktop GUI for building, loading, and animating 2D mechanisms.
+
+    Coordinates four layers:
+    - `EditorState`: pure-Python draft model and reference integrity checks.
+    - Sidebar panels (`PointsPanel`, `SegmentsPanel`, ..., `MotorsPanel`): forms
+      emitting user intents via callbacks without touching `Mechanism` directly.
+    - `MechanismViewport` & `KinematicsPanel`: embedded Matplotlib views inside
+      a two-tab `ttk.Notebook`.
+    - Event-driven animation loop scheduled via `root.after(...)` to keep Tk
+      responsive for Pause, Reset, and timeline scrubbing.
+    """
 
     def __init__(self, root: tk.Tk) -> None:
         self.root = root
@@ -68,7 +78,12 @@ class MechanismGUI:
         self.root.bind("<Control-o>", lambda _e: self._on_load_json())
         self.root.bind("<Control-s>", lambda _e: self._on_save_json())
 
+    # ------------------------------------------------------------------
+    # Menu & layout construction
+    # ------------------------------------------------------------------
+
     def _build_menu(self) -> None:
+        """Build the top menu bar (File, Mechanism, Simulation) and example loader."""
         menubar = tk.Menu(self.root)
 
         file_menu = tk.Menu(menubar, tearoff=0)
@@ -113,6 +128,8 @@ class MechanismGUI:
         self.root.config(menu=menubar)
 
     def _build_layout(self) -> None:
+        """Construct the bottom status bar, left editor notebook, and right view notebook."""
+        # Pack status_bar first with side=BOTTOM so it stays pinned when the window resizes
         status_bar = ttk.Frame(self.root, padding=(10, 4))
         status_bar.pack(side=tk.BOTTOM, fill=tk.X)
 
@@ -202,7 +219,12 @@ class MechanismGUI:
         self.view_notebook.add(self.viewport, text="Mechanism")
         self.view_notebook.add(self.kinematics_panel, text="Kinematics")
 
+    # ------------------------------------------------------------------
+    # State synchronization & editor callbacks
+    # ------------------------------------------------------------------
+
     def _invalidate_simulation(self) -> None:
+        """Stop playback and discard cached simulation results after any model edit."""
         self._stop_loop()
         self.mechanism = None
         self.is_simulated = False
@@ -216,6 +238,7 @@ class MechanismGUI:
             self.viewport.set_view_limits(None)
 
     def _refresh_all(self) -> None:
+        """Synchronize all editor tabs, mobility status badge, and editor viewport."""
         self.points_panel.refresh(self.state)
         self.segments_panel.refresh(self.state)
         self.structures_panel.refresh(self.state)
@@ -416,6 +439,10 @@ class MechanismGUI:
         self._invalidate_simulation()
         self._refresh_all()
 
+    # ------------------------------------------------------------------
+    # File I/O, dialogs & simulation playback loop
+    # ------------------------------------------------------------------
+
     def _on_clear(self) -> None:
         self._invalidate_simulation()
         self.state.clear_mechanism()
@@ -551,6 +578,11 @@ class MechanismGUI:
         self._refresh_all()
 
     def _ensure_simulated(self) -> bool:
+        """Run the kinematic simulation if not yet cached, updating the progress bar live.
+
+        Returns:
+            bool: `True` if at least one simulated frame is available, `False` on error.
+        """
         if self.is_simulated and self.mechanism is not None:
             return True
 
@@ -567,6 +599,7 @@ class MechanismGUI:
             for motor in mech.motors:
                 motor.reset()
 
+            # Step manually rather than calling mech.simulate() so the Tk progress bar updates live
             self.progress.configure(maximum=frames, value=0)
             for step in range(frames):
                 mech._step_simulate(step, dt)
@@ -610,6 +643,7 @@ class MechanismGUI:
         self._tick()
 
     def _tick(self) -> None:
+        """Advance playback by one frame and schedule the next tick (~30 FPS via `after`)."""
         if not self._is_playing or self.mechanism is None or self.total_frames == 0:
             return
         self.current_frame = (self.current_frame + 1) % self.total_frames
@@ -617,6 +651,7 @@ class MechanismGUI:
         self._after_id = self.root.after(33, self._tick)
 
     def _stop_loop(self) -> None:
+        """Cancel any scheduled `root.after` animation callback and pause playback."""
         self._is_playing = False
         if self._after_id is not None:
             self.root.after_cancel(self._after_id)
@@ -829,6 +864,7 @@ class MechanismGUI:
     def _render_frame(self, frame_idx: int) -> None:
         if self.mechanism is None:
             return
+        # Guard against re-entrant <<Scale>> callbacks triggered by slider.set()
         self._suppress_slider = True
         try:
             self.playback_bar.set_current_frame(frame_idx, self.total_frames)
