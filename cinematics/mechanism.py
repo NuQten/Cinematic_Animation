@@ -6,7 +6,7 @@
 # File Created: Wednesday, 09 December 2026 10:00:21 PM    #
 # Author: Quentin CONANEC (quentin.conanec@gmail.com)      #
 # -------------------------------------------------------- #
-# Last Modified: Monday, 14 December 2026 07:34:15 PM      #
+# Last Modified: Monday, 14 December 2026 08:26:48 PM      #
 # Modified By: Quentin CONANEC (quentin.conanec@gmail.com) #
 # -------------------------------------------------------- #
 # Copyright: None                                          #
@@ -31,6 +31,8 @@ from .constants import (
     ALL,
     COMPONENT,
     COMPONENT_COLOR,
+    DISTANCE_UNIT,
+    DISTANCE_UNIT_VALUE,
     JOINT_RADIUS,
     JOINT_VALUE,
     KINEMATICS_VALUE,
@@ -38,8 +40,6 @@ from .constants import (
     TOLERANCE,
     VECTORS_VALUE,
     SystemStatus,
-    DISTANCE_UNIT,
-    DISTANCE_UNIT_VALUE
 )
 from .geometry import Ground2D, Point2D, Segment2D, Structure2D, to_structure2d
 from .joints import Joint
