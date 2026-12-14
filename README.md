@@ -5,7 +5,7 @@
   -- File Created: Monday, 14 December 2026 10:01:01 PM       --
   -- Author: Quentin CONANEC (quentin.conanec@gmail.com)      --
   -- -------------------------------------------------------- --
-  -- Last Modified: Monday, 14 December 2026 10:11:56 PM      --
+  -- Last Modified: Monday, 14 December 2026 10:44:10 PM      --
   -- Modified By: Quentin CONANEC (quentin.conanec@gmail.com) --
   -- -------------------------------------------------------- --
   -- Copyright: None                                          --
@@ -30,18 +30,9 @@ A Python library and interactive Tkinter desktop application for building, solvi
 
 ## Installation
 
-### From a cloned GitHub repository
-
 ```bash
-git clone <your-repo-url>
 cd Cinematic_Animation
 pip install .
-```
-
-### Directly from GitHub (without cloning)
-
-```bash
-pip install git+<your-repo-url>.git
 ```
 
 ## Quick Start
